@@ -1,15 +1,11 @@
 package com.autoai.sentrymode.core.carsignal;
 
 import android.car.Car;
-import android.car.battery.CarBatteryManager;
+import android.car.VehiclePropertyIds;
+import android.car.hardware.CarPropertyValue;
 import android.car.hardware.property.CarPropertyManager;
-import android.car.mode.CarModeListener;
-import android.car.mode.CarModeManager;
-import android.car.vdppower.VdpPowerListener;
-import android.car.vdppower.VdpPowerManager;
 import android.content.Context;
 import android.os.Handler;
-import android.os.RemoteException;
 
 import com.autoai.sentrymode.core.service.SentryService;
 import com.autoai.sentrymode.core.statemachine.events.ArmedEvent;
@@ -18,19 +14,18 @@ import com.autoai.sentrymode.core.statemachine.events.SystemFaultEvent;
 import com.autoai.sentrymode.utils.Logger;
 
 /**
- * 车身信号管理器
+ * 车身信号管理器 (基于标准 Android Automotive Car API)
  * <p>
  * 职责:
- * 1. 订阅 Car Service CAN 信号
+ * 1. 订阅标准 Car Property 信号
  * 2. 信号去抖和过滤
  * 3. 转换为状态机事件
  * <p>
- * 订阅的信号:
- * - 设防/解防 (Anti-theft Status)
- * - SOC (电量百分比)
- * - 点火状态 (Ignition)
- * - P档状态 (Gear Position)
- * - 车模式 (Car Mode)
+ * 使用标准 VehiclePropertyIds:
+ * - EV_BATTERY_LEVEL: 电量 (SOC)
+ * - IGNITION_STATE: 点火状态
+ * - GEAR_SELECTION: 档位状态
+ * - DOOR_LOCK: 车门锁状态 (用于设防/解防)
  *
  * @author ICC Team
  * @version 1.0
@@ -39,13 +34,22 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     private static final String TAG = "CarSignalManager";
 
     // 信号 Key 定义
-    private static final String SIGNAL_ANTI_THEFT = "anti_theft";
+    private static final String SIGNAL_DOOR_LOCK = "door_lock";
     private static final String SIGNAL_SOC = "soc";
     private static final String SIGNAL_IGNITION = "ignition";
     private static final String SIGNAL_GEAR = "gear";
 
     // 阈值常量
     private static final float SOC_LOW_THRESHOLD = 20.0f;  // 低电量阈值 20%
+
+    // 档位常量 (VehicleGear)
+    private static final int GEAR_PARK = 4;  // P档
+
+    // 点火状态常量 (VehicleIgnitionState)
+    private static final int IGNITION_STATE_OFF = 0;      // 熄火
+    private static final int IGNITION_STATE_ACC = 1;      // ACC
+    private static final int IGNITION_STATE_ON = 2;       // ON
+    private static final int IGNITION_STATE_START = 3;    // START
 
     private final Context context;
     private final SentryService sentryService;
@@ -54,29 +58,22 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
 
     // Car Service Managers
     private Car car;
-    private CarModeManager carModeManager;
-    private VdpPowerManager vdpPowerManager;
-    private CarBatteryManager carBatteryManager;
     private CarPropertyManager carPropertyManager;
+
+    // Property Callback
+    private CarPropertyEventCallback propertyCallback;
 
     // 当前信号缓存 (用于状态判断)
     private volatile boolean isIgnitionOn = false;
     private volatile float currentSoc = 100.0f;
     private volatile boolean isPGear = false;
-
-    // Listeners
-    private final CarModeListener carModeListener;
-    private final VdpPowerListener vdpPowerListener;
+    private volatile boolean isDoorLocked = false;
 
     public CarSignalManager(Context context, SentryService sentryService, Handler handler) {
         this.context = context;
         this.sentryService = sentryService;
         this.handler = handler;
         this.debouncer = new SignalDebouncer(handler);
-
-        // 初始化监听器
-        this.carModeListener = new CarModeListenerImpl();
-        this.vdpPowerListener = new VdpPowerListenerImpl();
     }
 
     // ========== Car Service 生命周期 ==========
@@ -100,7 +97,7 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
         Logger.i(TAG, "Release CarSignalManager");
 
         debouncer.cancelAll();
-        unregisterListeners();
+        unregisterPropertyListeners();
 
         if (car != null) {
             car.disconnect();
@@ -114,75 +111,270 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
 
         if (ready) {
             this.car = car;
-            initCarManagers();
-            registerListeners();
+            initCarPropertyManager();
+            registerPropertyListeners();
         } else {
-            unregisterListeners();
+            unregisterPropertyListeners();
         }
     }
 
-    // ========== Car Managers 初始化 ==========
+    // ========== CarPropertyManager 初始化 ==========
 
-    private void initCarManagers() {
+    private void initCarPropertyManager() {
         try {
-            carModeManager = (CarModeManager) car.getCarManager(Car.MODE_SERVICE);
-            vdpPowerManager = (VdpPowerManager) car.getCarManager(Car.VDP_POWER_SERVICE);
-            carBatteryManager = (CarBatteryManager) car.getCarManager(Car.BATTERY_SERVICE);
             carPropertyManager = (CarPropertyManager) car.getCarManager(Car.PROPERTY_SERVICE);
 
-            Logger.i(TAG, "Car managers initialized successfully");
+            if (carPropertyManager != null) {
+                Logger.i(TAG, "CarPropertyManager initialized successfully");
+                // 读取初始值
+                readInitialValues();
+            } else {
+                Logger.e(TAG, "Failed to get CarPropertyManager");
+            }
         } catch (Exception e) {
-            Logger.e(TAG, "Failed to initialize car managers", e);
+            Logger.e(TAG, "Failed to initialize CarPropertyManager", e);
+        }
+    }
+
+    /**
+     * 读取初始值
+     */
+    private void readInitialValues() {
+        try {
+            // 读取初始电量
+            if (isPropertySupported(VehiclePropertyIds.EV_BATTERY_LEVEL)) {
+                CarPropertyValue<Float> socValue = carPropertyManager.getProperty(
+                        VehiclePropertyIds.EV_BATTERY_LEVEL, 0);
+                if (socValue != null && socValue.getValue() != null) {
+                    currentSoc = socValue.getValue();
+                    Logger.i(TAG, "Initial SOC: " + currentSoc + "%");
+                }
+            }
+
+            // 读取初始点火状态
+            if (isPropertySupported(VehiclePropertyIds.IGNITION_STATE)) {
+                CarPropertyValue<Integer> ignitionValue = carPropertyManager.getProperty(
+                        VehiclePropertyIds.IGNITION_STATE, 0);
+                if (ignitionValue != null && ignitionValue.getValue() != null) {
+                    isIgnitionOn = ignitionValue.getValue() >= IGNITION_STATE_ON;
+                    Logger.i(TAG, "Initial ignition state: " + isIgnitionOn);
+                }
+            }
+
+            // 读取初始档位
+            if (isPropertySupported(VehiclePropertyIds.GEAR_SELECTION)) {
+                CarPropertyValue<Integer> gearValue = carPropertyManager.getProperty(
+                        VehiclePropertyIds.GEAR_SELECTION, 0);
+                if (gearValue != null && gearValue.getValue() != null) {
+                    isPGear = (gearValue.getValue() == GEAR_PARK);
+                    Logger.i(TAG, "Initial gear: P=" + isPGear);
+                }
+            }
+
+            // 读取初始车门锁状态
+            if (isPropertySupported(VehiclePropertyIds.DOOR_LOCK)) {
+                CarPropertyValue<Boolean> lockValue = carPropertyManager.getProperty(
+                        VehiclePropertyIds.DOOR_LOCK, 0);
+                if (lockValue != null && lockValue.getValue() != null) {
+                    isDoorLocked = lockValue.getValue();
+                    Logger.i(TAG, "Initial door lock: " + isDoorLocked);
+                }
+            }
+
+        } catch (Exception e) {
+            Logger.e(TAG, "Failed to read initial values", e);
+        }
+    }
+
+    /**
+     * 检查属性是否支持
+     */
+    private boolean isPropertySupported(int propertyId) {
+        if (carPropertyManager == null) {
+            return false;
+        }
+        try {
+            return carPropertyManager.getCarPropertyConfig(propertyId) != null;
+        } catch (Exception e) {
+            Logger.w(TAG, "Property " + propertyId + " not supported", e);
+            return false;
         }
     }
 
     // ========== 信号订阅 ==========
 
-    private void registerListeners() {
+    private void registerPropertyListeners() {
         try {
-            // 订阅车模式变化 (含设防/解防)
-            if (carModeManager != null) {
-                carModeManager.registerListener(carModeListener);
-                Logger.d(TAG, "Registered CarModeListener");
+            if (carPropertyManager == null) {
+                Logger.w(TAG, "CarPropertyManager is null, cannot register listeners");
+                return;
             }
 
-            // 订阅电源状态 (含点火)
-            if (vdpPowerManager != null) {
-                vdpPowerManager.registerListener(vdpPowerListener);
-                Logger.d(TAG, "Registered VdpPowerListener");
+            propertyCallback = new CarPropertyEventCallback();
+
+            // 订阅电量变化
+            if (isPropertySupported(VehiclePropertyIds.EV_BATTERY_LEVEL)) {
+                carPropertyManager.registerCallback(
+                        propertyCallback,
+                        VehiclePropertyIds.EV_BATTERY_LEVEL,
+                        CarPropertyManager.SENSOR_RATE_ONCHANGE);
+                Logger.d(TAG, "Registered EV_BATTERY_LEVEL listener");
             }
 
-            // TODO: 订阅 SOC 信号 (需要具体 Property ID)
-            // subscribePropertySignal(PROPERTY_ID_SOC, this::onSocChanged);
+            // 订阅点火状态变化
+            if (isPropertySupported(VehiclePropertyIds.IGNITION_STATE)) {
+                carPropertyManager.registerCallback(
+                        propertyCallback,
+                        VehiclePropertyIds.IGNITION_STATE,
+                        CarPropertyManager.SENSOR_RATE_ONCHANGE);
+                Logger.d(TAG, "Registered IGNITION_STATE listener");
+            }
 
-            // TODO: 订阅 P档信号 (需要具体 Property ID)
-            // subscribePropertySignal(PROPERTY_ID_GEAR, this::onGearChanged);
+            // 订阅档位变化
+            if (isPropertySupported(VehiclePropertyIds.GEAR_SELECTION)) {
+                carPropertyManager.registerCallback(
+                        propertyCallback,
+                        VehiclePropertyIds.GEAR_SELECTION,
+                        CarPropertyManager.SENSOR_RATE_ONCHANGE);
+                Logger.d(TAG, "Registered GEAR_SELECTION listener");
+            }
+
+            // 订阅车门锁状态变化
+            if (isPropertySupported(VehiclePropertyIds.DOOR_LOCK)) {
+                carPropertyManager.registerCallback(
+                        propertyCallback,
+                        VehiclePropertyIds.DOOR_LOCK,
+                        CarPropertyManager.SENSOR_RATE_ONCHANGE);
+                Logger.d(TAG, "Registered DOOR_LOCK listener");
+            }
 
         } catch (Exception e) {
-            Logger.e(TAG, "Failed to register listeners", e);
+            Logger.e(TAG, "Failed to register property listeners", e);
         }
     }
 
-    private void unregisterListeners() {
+    private void unregisterPropertyListeners() {
         try {
-            if (carModeManager != null && carModeListener != null) {
-                carModeManager.unregisterListener(carModeListener);
-                Logger.d(TAG, "Unregistered CarModeListener");
+            if (carPropertyManager != null && propertyCallback != null) {
+                carPropertyManager.unregisterCallback(propertyCallback);
+                Logger.d(TAG, "Unregistered all property listeners");
             }
-
-            if (vdpPowerManager != null && vdpPowerListener != null) {
-                vdpPowerManager.unregisterListener(vdpPowerListener);
-                Logger.d(TAG, "Unregistered VdpPowerListener");
-            }
-
-            // TODO: 取消订阅 Property 信号
-
         } catch (Exception e) {
-            Logger.e(TAG, "Failed to unregister listeners", e);
+            Logger.e(TAG, "Failed to unregister property listeners", e);
+        }
+    }
+
+    // ========== Property 变化回调 ==========
+
+    private class CarPropertyEventCallback implements CarPropertyManager.CarPropertyEventCallback {
+
+        @Override
+        public void onChangeEvent(CarPropertyValue value) {
+            if (value == null) {
+                return;
+            }
+
+            int propertyId = value.getPropertyId();
+
+            switch (propertyId) {
+                case VehiclePropertyIds.EV_BATTERY_LEVEL:
+                    handleBatteryLevelChange(value);
+                    break;
+
+                case VehiclePropertyIds.IGNITION_STATE:
+                    handleIgnitionStateChange(value);
+                    break;
+
+                case VehiclePropertyIds.GEAR_SELECTION:
+                    handleGearChange(value);
+                    break;
+
+                case VehiclePropertyIds.DOOR_LOCK:
+                    handleDoorLockChange(value);
+                    break;
+
+                default:
+                    Logger.d(TAG, "Unhandled property change: " + propertyId);
+            }
+        }
+
+        @Override
+        public void onErrorEvent(int propId, int zone) {
+            Logger.e(TAG, "Property error: propId=" + propId + ", zone=" + zone);
         }
     }
 
     // ========== 信号处理逻辑 ==========
+
+    /**
+     * 电量变化处理
+     */
+    private void handleBatteryLevelChange(CarPropertyValue<Float> value) {
+        if (value.getValue() == null) {
+            return;
+        }
+
+        float soc = value.getValue();
+        Logger.d(TAG, "Battery level changed: " + soc + "%");
+
+        onSocChanged(soc);
+    }
+
+    /**
+     * 点火状态变化处理
+     */
+    private void handleIgnitionStateChange(CarPropertyValue<Integer> value) {
+        if (value.getValue() == null) {
+            return;
+        }
+
+        int ignitionState = value.getValue();
+        boolean newIgnitionOn = ignitionState >= IGNITION_STATE_ON;
+
+        Logger.i(TAG, "Ignition state changed: " + ignitionState + " (ON=" + newIgnitionOn + ")");
+
+        onIgnitionChanged(newIgnitionOn);
+    }
+
+    /**
+     * 档位变化处理
+     */
+    private void handleGearChange(CarPropertyValue<Integer> value) {
+        if (value.getValue() == null) {
+            return;
+        }
+
+        int gear = value.getValue();
+        boolean newIsPGear = (gear == GEAR_PARK);
+
+        Logger.d(TAG, "Gear changed: " + gear + " (P=" + newIsPGear + ")");
+
+        onGearChanged(newIsPGear);
+    }
+
+    /**
+     * 车门锁状态变化处理 (用于设防/解防判断)
+     */
+    private void handleDoorLockChange(CarPropertyValue<Boolean> value) {
+        if (value.getValue() == null) {
+            return;
+        }
+
+        boolean locked = value.getValue();
+        Logger.i(TAG, "Door lock state changed: " + locked);
+
+        // 检测上锁→解锁 或 解锁→上锁 的变化
+        boolean wasLocked = isDoorLocked;
+        isDoorLocked = locked;
+
+        if (locked && !wasLocked) {
+            // 上锁 (设防)
+            onAntiTheftChanged(true);
+        } else if (!locked && wasLocked) {
+            // 解锁 (解防)
+            onAntiTheftChanged(false);
+        }
+    }
 
     /**
      * 设防/解防信号处理
@@ -193,7 +385,7 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
         Logger.i(TAG, "Anti-theft signal changed: isArmed=" + isArmed);
 
         // 使用去抖器,防止信号抖动
-        debouncer.debounce(SIGNAL_ANTI_THEFT, () -> {
+        debouncer.debounce(SIGNAL_DOOR_LOCK, () -> {
             if (isArmed) {
                 // 设防 → 触发 ArmedEvent
                 Logger.i(TAG, "Dispatching ArmedEvent");
@@ -212,7 +404,6 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
      * @param soc 电量百分比 (0-100)
      */
     private void onSocChanged(float soc) {
-        Logger.d(TAG, "SOC changed: " + soc + "%");
         currentSoc = soc;
 
         // 检查低电量
@@ -235,9 +426,7 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
      * @param ignitionOn true=点火, false=熄火
      */
     private void onIgnitionChanged(boolean ignitionOn) {
-        Logger.i(TAG, "Ignition state changed: " + ignitionOn);
         isIgnitionOn = ignitionOn;
-
         // 点火状态不需要去抖,直接更新缓存
         // 在解防时会用到此状态判断
     }
@@ -248,9 +437,7 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
      * @param inPGear true=P档, false=非P档
      */
     private void onGearChanged(boolean inPGear) {
-        Logger.d(TAG, "Gear changed: inPGear=" + inPGear);
         isPGear = inPGear;
-
         // P档状态用于条件检查,暂不触发事件
     }
 
@@ -277,45 +464,11 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
         return isPGear;
     }
 
-    // ========== CarModeListener 实现 ==========
-
-    private class CarModeListenerImpl implements CarModeListener {
-        @Override
-        public void onCarModeChanged(int mode) {
-            Logger.d(TAG, "Car mode changed: " + mode);
-
-            // TODO: 根据具体的 mode 值判断设防/解防
-            // 示例: 假设 mode == 10 表示设防, mode == 0 表示解防
-            // onAntiTheftChanged(mode == 10);
-        }
-
-        @Override
-        public void onServiceModeStateChanged(int state, String desc) {
-            Logger.d(TAG, "Service mode state changed: state=" + state + ", desc=" + desc);
-        }
-
-        @Override
-        public void onRemoteException(RemoteException e) {
-            Logger.e(TAG, "CarModeListener remote exception", e);
-        }
-    }
-
-    // ========== VdpPowerListener 实现 ==========
-
-    private class VdpPowerListenerImpl implements VdpPowerListener {
-        @Override
-        public void onPowerStateChanged(int state) {
-            Logger.d(TAG, "VDP power state changed: " + state);
-
-            // TODO: 根据具体的 state 值判断点火状态
-            // 示例: 假设 state == 2 表示点火, state == 0 表示熄火
-            // onIgnitionChanged(state == 2);
-        }
-
-        @Override
-        public void onRemoteException(RemoteException e) {
-            Logger.e(TAG, "VdpPowerListener remote exception", e);
-        }
+    /**
+     * 是否车门已锁
+     */
+    public boolean isDoorLocked() {
+        return isDoorLocked;
     }
 
     // ========== 测试接口 (Mock 信号注入) ==========
@@ -343,5 +496,13 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     public void mockLowBatterySignal(float soc) {
         Logger.w(TAG, "[MOCK] Inject Low Battery signal (" + soc + "%)");
         onSocChanged(soc);
+    }
+
+    /**
+     * 手动设置档位 (用于测试)
+     */
+    public void mockGearChange(boolean isPGear) {
+        Logger.w(TAG, "[MOCK] Set gear to P=" + isPGear);
+        onGearChanged(isPGear);
     }
 }

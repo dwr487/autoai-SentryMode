@@ -46,6 +46,9 @@
             android:exported="false"
             android:foregroundServiceType="camera|microphone" />
 
+<!--        <uses-feature-->
+<!--            android:name="android.hardware.type.automotive"-->
+<!--            android:required="true" />-->
     </application>
 
 </manifest>
