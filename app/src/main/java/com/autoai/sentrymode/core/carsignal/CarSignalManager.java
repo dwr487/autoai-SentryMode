@@ -33,11 +33,9 @@ import com.autoai.sentrymode.utils.Logger;
 public class CarSignalManager implements Car.CarServiceLifecycleListener {
     private static final String TAG = "CarSignalManager";
 
-    // 信号 Key 定义
+    // 信号 Key 定义 (用于去抖)
     private static final String SIGNAL_DOOR_LOCK = "door_lock";
     private static final String SIGNAL_SOC = "soc";
-    private static final String SIGNAL_IGNITION = "ignition";
-    private static final String SIGNAL_GEAR = "gear";
 
     // 阈值常量
     private static final float SOC_LOW_THRESHOLD = 20.0f;  // 低电量阈值 20%
@@ -309,12 +307,13 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     /**
      * 电量变化处理
      */
-    private void handleBatteryLevelChange(CarPropertyValue<Float> value) {
+    @SuppressWarnings("unchecked")
+    private void handleBatteryLevelChange(CarPropertyValue value) {
         if (value.getValue() == null) {
             return;
         }
 
-        float soc = value.getValue();
+        float soc = (Float) value.getValue();
         Logger.d(TAG, "Battery level changed: " + soc + "%");
 
         onSocChanged(soc);
@@ -323,12 +322,13 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     /**
      * 点火状态变化处理
      */
-    private void handleIgnitionStateChange(CarPropertyValue<Integer> value) {
+    @SuppressWarnings("unchecked")
+    private void handleIgnitionStateChange(CarPropertyValue value) {
         if (value.getValue() == null) {
             return;
         }
 
-        int ignitionState = value.getValue();
+        int ignitionState = (Integer) value.getValue();
         boolean newIgnitionOn = ignitionState >= IGNITION_STATE_ON;
 
         Logger.i(TAG, "Ignition state changed: " + ignitionState + " (ON=" + newIgnitionOn + ")");
@@ -339,12 +339,13 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     /**
      * 档位变化处理
      */
-    private void handleGearChange(CarPropertyValue<Integer> value) {
+    @SuppressWarnings("unchecked")
+    private void handleGearChange(CarPropertyValue value) {
         if (value.getValue() == null) {
             return;
         }
 
-        int gear = value.getValue();
+        int gear = (Integer) value.getValue();
         boolean newIsPGear = (gear == GEAR_PARK);
 
         Logger.d(TAG, "Gear changed: " + gear + " (P=" + newIsPGear + ")");
@@ -355,12 +356,13 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     /**
      * 车门锁状态变化处理 (用于设防/解防判断)
      */
-    private void handleDoorLockChange(CarPropertyValue<Boolean> value) {
+    @SuppressWarnings("unchecked")
+    private void handleDoorLockChange(CarPropertyValue value) {
         if (value.getValue() == null) {
             return;
         }
 
-        boolean locked = value.getValue();
+        boolean locked = (Boolean) value.getValue();
         Logger.i(TAG, "Door lock state changed: " + locked);
 
         // 检测上锁→解锁 或 解锁→上锁 的变化
@@ -411,12 +413,12 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
             Logger.w(TAG, "Low battery detected: " + soc + "%");
 
             // 使用去抖器,避免频繁触发
-            debouncer.debounce(SIGNAL_SOC, () -> {
-                sentryService.dispatchEvent(new SystemFaultEvent(
-                        SystemFaultEvent.FaultType.SOC_LOW,
-                        "Battery too low: " + soc + "%"
-                ));
-            });
+            debouncer.debounce(SIGNAL_SOC, () ->
+                    sentryService.dispatchEvent(new SystemFaultEvent(
+                            SystemFaultEvent.FaultType.SOC_LOW,
+                            "Battery too low: " + soc + "%"
+                    ))
+            );
         }
     }
 

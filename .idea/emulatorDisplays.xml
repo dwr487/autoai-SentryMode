@@ -9,8 +9,8 @@
               <option name="displayDescriptors">
                 <list>
                   <DisplayDescriptor>
-                    <option name="height" value="1420" />
-                    <option name="width" value="4004" />
+                    <option name="height" value="4004" />
+                    <option name="width" value="1420" />
                   </DisplayDescriptor>
                   <DisplayDescriptor>
                     <option name="displayId" value="6" />
@@ -23,8 +23,7 @@
                 <PanelState>
                   <option name="splitPanel">
                     <SplitPanelState>
-                      <option name="proportion" value="0.7029703259468079" />
-                      <option name="splitType" value="VERTICAL" />
+                      <option name="proportion" value="0.7802197933197021" />
                       <option name="firstComponent">
                         <PanelState>
                           <option name="displayId" value="0" />
