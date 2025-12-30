@@ -1,0 +1,301 @@
+package com.autoai.sentrymode.core.service;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.IBinder;
+
+import androidx.core.app.NotificationManagerCompat;
+
+import com.autoai.sentrymode.SentryApplication;
+import com.autoai.sentrymode.core.statemachine.*;
+import com.autoai.sentrymode.core.statemachine.events.*;
+import com.autoai.sentrymode.utils.Logger;
+
+/**
+ * ICC 哨兵模式主控 Service
+ * <p>
+ * 职责:
+ * 1. 状态机唯一持有者
+ * 2. 接收外部控制指令 (Intent)
+ * 3. 订阅车身信号
+ * 4. 管理各子模块生命周期
+ * <p>
+ * 设计原则:
+ * - 所有状态变化必须通过状态机
+ * - 禁止直接控制 Video/Power/Algo 模块
+ * - Foreground Service 保活
+ *
+ * @author ICC Team
+ * @version 1.0
+ */
+public class SentryService extends Service implements SentryStateMachine.StateChangeListener {
+    private static final String TAG = "SentryService";
+    private static final int NOTIFICATION_ID = 1001;
+    private static final String CHANNEL_ID = "sentry_mode_channel";
+    private static final String WORKER_THREAD_NAME = "sentry_worker";
+
+    // Intent Extra Keys
+    public static final String EXTRA_COMMAND = "command";
+    public static final String EXTRA_SOURCE = "source";
+
+    public static final int CMD_START = 1;
+    public static final int CMD_STOP = 2;
+    public static final int SOURCE_LOCAL = 1;
+    public static final int SOURCE_REMOTE = 2;
+
+    // 核心组件
+    private SentryStateMachine stateMachine;
+    private SentrySideEffectExecutor sideEffectExecutor;
+
+    // Worker Thread
+    private HandlerThread workerThread;
+    private Handler workerHandler;
+
+    // 子模块 (TODO: 后续实现)
+    // private VideoManager videoManager;
+    // private PowerManager powerManager;
+    // private CarSignalManager carSignalManager;
+
+    private boolean isServiceStarted = false;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        Logger.i(TAG, "Service onCreate");
+
+        // 1. 启动前台服务
+        startForegroundService();
+
+        // 2. 初始化 Worker Thread
+        workerThread = new HandlerThread(WORKER_THREAD_NAME);
+        workerThread.start();
+        workerHandler = new Handler(workerThread.getLooper());
+
+        // 3. 初始化状态机
+        initStateMachine();
+
+        // 4. 初始化子模块 (TODO)
+        initModules();
+
+        // 5. 订阅车身信号 (TODO)
+        subscribeCarSignals();
+
+        // 6. 触发初始化完成事件
+        workerHandler.post(() -> {
+            stateMachine.handleEvent(new InitDoneEvent());
+        });
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        Logger.i(TAG, "Service onStartCommand");
+
+        if (intent != null) {
+            handleCommand(intent);
+        }
+
+        isServiceStarted = true;
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        // TODO: 实现 AIDL 接口
+        return null;
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        Logger.i(TAG, "Service onDestroy");
+
+        // 清理资源
+        cleanup();
+
+        // 停止前台服务
+        stopForeground(true);
+
+        // 停止 Worker Thread
+        if (workerThread != null) {
+            workerThread.quitSafely();
+        }
+
+        isServiceStarted = false;
+
+        // 杀进程
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    // ========== 状态机初始化 ==========
+
+    private void initStateMachine() {
+        // 创建状态机
+        stateMachine = new SentryStateMachine(null);
+        stateMachine.setStateChangeListener(this);
+
+        // 创建副作用执行器
+        sideEffectExecutor = new SentrySideEffectExecutor(
+                workerHandler,
+                stateMachine,
+                this
+        );
+
+        // 将副作用执行器设置到状态机
+        stateMachine.setSideEffectExecutor(sideEffectExecutor);
+
+        Logger.i(TAG, "State machine initialized");
+    }
+
+    // ========== 模块初始化 ==========
+
+    private void initModules() {
+        // TODO: 初始化各子模块
+        // videoManager = new VideoManager(context);
+        // powerManager = new PowerManager(context);
+        // carSignalManager = new CarSignalManager(context);
+        Logger.i(TAG, "Modules initialized (TODO)");
+    }
+
+    private void subscribeCarSignals() {
+        // TODO: 订阅车身信号
+        // carSignalManager.subscribeSignal(SIGNAL_ANTI_THEFT, this::onAntiTheftChanged);
+        // carSignalManager.subscribeSignal(SIGNAL_SOC, this::onSocChanged);
+        Logger.i(TAG, "Car signals subscribed (TODO)");
+    }
+
+    // ========== Intent 命令处理 ==========
+
+    private void handleCommand(Intent intent) {
+        int command = intent.getIntExtra(EXTRA_COMMAND, -1);
+        int source = intent.getIntExtra(EXTRA_SOURCE, SOURCE_LOCAL);
+
+        Logger.i(TAG, "Handle command: " + command + ", source: " + source);
+
+        boolean isRemote = (source == SOURCE_REMOTE);
+
+        workerHandler.post(() -> {
+            switch (command) {
+                case CMD_START:
+                    stateMachine.handleEvent(new UserStartEvent(isRemote));
+                    break;
+
+                case CMD_STOP:
+                    stateMachine.handleEvent(new UserStopEvent(isRemote));
+                    break;
+
+                default:
+                    Logger.w(TAG, "Unknown command: " + command);
+            }
+        });
+    }
+
+    // ========== 车身信号回调 (TODO) ==========
+
+    private void onAntiTheftChanged(int status) {
+        Logger.i(TAG, "Anti-theft status changed: " + status);
+
+        workerHandler.post(() -> {
+            if (status == 1) { // 设防
+                stateMachine.handleEvent(new ArmedEvent());
+            } else { // 解防
+                // TODO: 判断点火状态
+                boolean ignitionOn = false;
+                stateMachine.handleEvent(new DisarmedEvent(ignitionOn));
+            }
+        });
+    }
+
+    private void onSocChanged(float soc) {
+        Logger.i(TAG, "SOC changed: " + soc);
+
+        // 检查电量是否过低
+        if (soc < 20.0f && stateMachine.getCurrentState() == SentryState.ACTIVE) {
+            workerHandler.post(() -> {
+                stateMachine.handleEvent(new SystemFaultEvent(
+                        SystemFaultEvent.FaultType.SOC_LOW,
+                        "SOC too low: " + soc
+                ));
+            });
+        }
+    }
+
+    // ========== 状态机监听器 ==========
+
+    @Override
+    public void onStateChanged(SentryState from, SentryState to, SentryEvent triggerEvent) {
+        Logger.i(TAG, "State changed: " + from + " → " + to);
+
+        // TODO: 更新 UI 状态
+        // TODO: 上报云端
+        // TODO: 更新 AIDL 回调
+
+        // 如果退出到 INACTIVE 且不是初始化,则停止服务
+        if (to == SentryState.INACTIVE && from != SentryState.INIT && isServiceStarted) {
+            // 延时停止服务,避免频繁重启
+            workerHandler.postDelayed(() -> {
+                if (stateMachine.getCurrentState() == SentryState.INACTIVE) {
+                    Logger.i(TAG, "Stop service due to INACTIVE state");
+                    stopSelf();
+                }
+            }, 5000); // 5 秒延时
+        }
+    }
+
+    // ========== Foreground Service ==========
+
+    private void startForegroundService() {
+        Context context = getApplicationContext();
+        NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                "哨兵模式服务",
+                NotificationManager.IMPORTANCE_LOW
+        );
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.createNotificationChannel(channel);
+        }
+
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
+                .setContentTitle("哨兵模式")
+                .setContentText("服务运行中...")
+                .setSmallIcon(android.R.drawable.ic_lock_idle_lock); // TODO: 替换为实际图标
+
+        startForeground(NOTIFICATION_ID, builder.build());
+        Logger.i(TAG, "Foreground service started");
+    }
+
+    // ========== 资源清理 ==========
+
+    private void cleanup() {
+        Logger.i(TAG, "Cleanup resources");
+
+        // TODO: 清理各模块
+        // if (videoManager != null) videoManager.release();
+        // if (powerManager != null) powerManager.release();
+        // if (carSignalManager != null) carSignalManager.unsubscribeAll();
+    }
+
+    // ========== 公共接口 ==========
+
+    /**
+     * 获取当前状态
+     */
+    public SentryState getCurrentState() {
+        return stateMachine != null ? stateMachine.getCurrentState() : SentryState.INIT;
+    }
+
+    /**
+     * 发送事件到状态机 (供子模块使用)
+     */
+    public void dispatchEvent(SentryEvent event) {
+        if (workerHandler != null && stateMachine != null) {
+            workerHandler.post(() -> stateMachine.handleEvent(event));
+        }
+    }
+}
