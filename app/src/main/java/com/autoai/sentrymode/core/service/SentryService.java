@@ -57,10 +57,10 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
     private HandlerThread workerThread;
     private Handler workerHandler;
 
-    // 子模块 (TODO: 后续实现)
-    // private VideoManager videoManager;
-    // private PowerManager powerManager;
-    // private CarSignalManager carSignalManager;
+    // 子模块
+    private com.autoai.sentrymode.core.carsignal.CarSignalManager carSignalManager;
+    // private VideoManager videoManager;  // TODO: 阶段 5
+    // private PowerManager powerManager;  // TODO: 阶段 3
 
     private boolean isServiceStarted = false;
 
@@ -155,18 +155,26 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
     // ========== 模块初始化 ==========
 
     private void initModules() {
-        // TODO: 初始化各子模块
+        // 初始化 CarSignalManager
+        carSignalManager = new com.autoai.sentrymode.core.carsignal.CarSignalManager(
+                this,
+                this,
+                workerHandler
+        );
+
+        // TODO: 初始化其他子模块
         // videoManager = new VideoManager(context);
         // powerManager = new PowerManager(context);
-        // carSignalManager = new CarSignalManager(context);
-        Logger.i(TAG, "Modules initialized (TODO)");
+
+        Logger.i(TAG, "Modules initialized");
     }
 
     private void subscribeCarSignals() {
-        // TODO: 订阅车身信号
-        // carSignalManager.subscribeSignal(SIGNAL_ANTI_THEFT, this::onAntiTheftChanged);
-        // carSignalManager.subscribeSignal(SIGNAL_SOC, this::onSocChanged);
-        Logger.i(TAG, "Car signals subscribed (TODO)");
+        // 初始化 Car Service 连接并订阅信号
+        if (carSignalManager != null) {
+            carSignalManager.init();
+            Logger.i(TAG, "Car signals subscription initiated");
+        }
     }
 
     // ========== Intent 命令处理 ==========
@@ -275,10 +283,14 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
     private void cleanup() {
         Logger.i(TAG, "Cleanup resources");
 
-        // TODO: 清理各模块
+        // 清理 CarSignalManager
+        if (carSignalManager != null) {
+            carSignalManager.release();
+        }
+
+        // TODO: 清理其他模块
         // if (videoManager != null) videoManager.release();
         // if (powerManager != null) powerManager.release();
-        // if (carSignalManager != null) carSignalManager.unsubscribeAll();
     }
 
     // ========== 公共接口 ==========

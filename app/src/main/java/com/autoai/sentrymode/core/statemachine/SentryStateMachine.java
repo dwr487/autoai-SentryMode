@@ -128,6 +128,12 @@ public class SentryStateMachine {
             return SentryState.INACTIVE;
         }
 
+        // HvTimeoutEvent 也是异常事件,强制退出
+        if (event instanceof com.autoai.sentrymode.core.statemachine.events.HvTimeoutEvent) {
+            Logger.w(TAG, "HV timeout, force exit to INACTIVE");
+            return SentryState.INACTIVE;
+        }
+
         // ===== 正常状态流转 =====
         switch (current) {
             case INIT:
