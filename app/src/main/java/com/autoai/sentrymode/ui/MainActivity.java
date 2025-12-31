@@ -1,11 +1,14 @@
 package com.autoai.sentrymode.ui;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import com.autoai.sentrymode.R;
+import com.autoai.sentrymode.core.video.watermark.WatermarkConfig;
 import com.autoai.sentrymode.repository.SentryRepository;
 import com.autoai.sentrymode.utils.Logger;
 
@@ -21,6 +24,10 @@ public class MainActivity extends AppCompatActivity {
     private Button btnStartRemote;
     private Button btnStopLocal;
     private Button btnStopRemote;
+
+    // 水印测试相关
+    private WatermarkTestView watermarkTestView;
+    private RadioGroup radioGroupPosition;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,6 +48,10 @@ public class MainActivity extends AppCompatActivity {
         btnStartRemote = findViewById(R.id.btn_start_remote);
         btnStopLocal = findViewById(R.id.btn_stop_local);
         btnStopRemote = findViewById(R.id.btn_stop_remote);
+
+        // 水印测试相关
+        watermarkTestView = findViewById(R.id.watermark_test_view);
+        radioGroupPosition = findViewById(R.id.radio_group_position);
 
         updateStatus("Ready");
     }
@@ -81,15 +92,73 @@ public class MainActivity extends AppCompatActivity {
                 updateStatus("Stopped (Remote)");
             }
         });
+
+        // 水印位置切换监听
+        radioGroupPosition.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                WatermarkConfig.Position position = getPositionFromRadioId(checkedId);
+                updateWatermarkPosition(position);
+            }
+        });
     }
 
     private void updateStatus(String status) {
         statusText.setText("Status: " + status);
     }
 
+    /**
+     * 根据RadioButton ID获取水印位置
+     */
+    private WatermarkConfig.Position getPositionFromRadioId(int checkedId) {
+        if (checkedId == R.id.radio_top_left) {
+            return WatermarkConfig.Position.TOP_LEFT;
+        } else if (checkedId == R.id.radio_top_right) {
+            return WatermarkConfig.Position.TOP_RIGHT;
+        } else if (checkedId == R.id.radio_bottom_left) {
+            return WatermarkConfig.Position.BOTTOM_LEFT;
+        } else if (checkedId == R.id.radio_bottom_right) {
+            return WatermarkConfig.Position.BOTTOM_RIGHT;
+        } else {
+            return WatermarkConfig.Position.TOP_LEFT; // 默认
+        }
+    }
+
+    /**
+     * 更新水印位置
+     */
+    private void updateWatermarkPosition(WatermarkConfig.Position position) {
+        Logger.i(TAG, "Update watermark position: " + position);
+
+        // 创建新的水印配置
+        WatermarkConfig config = new WatermarkConfig.Builder()
+                .showTimestamp(true)
+                .timestampFormat("yyyy-MM-dd HH:mm:ss")
+                .showVin(true)
+                .vin("LSVNU61E8KN123456")
+                .customText("Sentry Mode Test")
+                .position(position)
+                .textSize(24)
+                .textColor(Color.WHITE)
+                .backgroundColor(0x80000000)  // 50%透明黑色
+                .margin(16)
+                .build();
+
+        // 更新水印配置
+        watermarkTestView.updateWatermarkConfig(config);
+
+        updateStatus("Watermark position: " + position);
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
+
+        // 清理水印资源
+        if (watermarkTestView != null) {
+            watermarkTestView.cleanup();
+        }
+
         Logger.i(TAG, "MainActivity destroyed");
     }
 }
