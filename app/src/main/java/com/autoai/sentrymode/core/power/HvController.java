@@ -102,7 +102,7 @@ public class HvController {
             this.currentCallback = callback;
 
             // 检查当前高压状态
-            boolean isConnected = getHighVoteConSts();
+            boolean isConnected = getHighVoltageStatus();
             if (isConnected) {
                 Logger.i(TAG, "HV already connected, callback immediately");
                 notifyConnected();
@@ -110,12 +110,12 @@ public class HvController {
             }
 
             // 请求上高压
-            boolean result = setCdpHighVoteReq(REQ_CONNECT);
-            Logger.i(TAG, "setCdpHighVoteReq(CONNECT) result: " + result);
+            boolean result = requestHighVoltage(REQ_CONNECT);
+            Logger.i(TAG, "requestHighVoltage(CONNECT) result: " + result);
 
             if (!result) {
                 Logger.e(TAG, "Failed to request HV connect");
-                notifyError("setCdpHighVoteReq failed");
+                notifyError("requestHighVoltage failed");
                 return;
             }
 
@@ -137,8 +137,8 @@ public class HvController {
             cancelMonitoring();
 
             // 请求下高压
-            boolean result = setCdpHighVoteReq(REQ_DISCONNECT);
-            Logger.i(TAG, "setCdpHighVoteReq(DISCONNECT) result: " + result);
+            boolean result = requestHighVoltage(REQ_DISCONNECT);
+            Logger.i(TAG, "requestHighVoltage(DISCONNECT) result: " + result);
 
             // 更新状态
             currentHvState = HV_DISCONNECTED;
@@ -302,8 +302,8 @@ public class HvController {
      * @param mode REQ_CONNECT 或 REQ_DISCONNECT
      * @return true=成功, false=失败
      */
-    private boolean setCdpHighVoteReq(int mode) {
-        Logger.d(TAG, "setCdpHighVoteReq: " + mode);
+    private boolean requestHighVoltage(int mode) {
+        Logger.d(TAG, "requestHighVoltage: " + mode);
 
         // TODO: 调用真实 HAL
         // return CarBizServiceManager.getInstance().setCdpHighVoteReq(mode);
@@ -319,7 +319,7 @@ public class HvController {
      *
      * @return true=已连接, false=未连接
      */
-    private boolean getHighVoteConSts() {
+    private boolean getHighVoltageStatus() {
         Logger.d(TAG, "getHighVoteConSts");
 
         // TODO: 调用真实 HAL

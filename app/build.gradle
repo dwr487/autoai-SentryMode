@@ -61,6 +61,13 @@ dependencies {
     implementation files('libs/module-1.0.0.jar')
     compileOnly files('libs/android.car.jar')
 
+    // 网络库
+    implementation 'com.google.code.gson:gson:2.10.1'
+
+    // OSS 上传
+    implementation 'com.aliyun.dpa:oss-android-sdk:2.9.19'
+    implementation 'com.squareup.okhttp3:okhttp:4.11.0'
+
     // 测试
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.mockito:mockito-core:4.11.0'
