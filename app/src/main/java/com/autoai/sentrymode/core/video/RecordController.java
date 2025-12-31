@@ -374,4 +374,14 @@ public class RecordController {
     public String getStorageStats() {
         return storageManager.getStats();
     }
+
+    /**
+     * 取消后向延迟定时器
+     * <p>
+     * 用于重复触发事件时,取消已启动的后向15秒延迟,继续录制
+     */
+    public void cancelBackwardDelay() {
+        Logger.i(TAG, "Cancel backward delay");
+        eventRecorder.cancelBackwardDelay();
+    }
 }

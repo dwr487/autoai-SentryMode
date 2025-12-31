@@ -172,7 +172,9 @@ public class VideoManager {
             }
 
             if (isWriting) {
-                Logger.i(TAG, "Already writing, skip new event start");
+                Logger.i(TAG, "Already writing, cancel backward delay and continue");
+                // 取消后向延迟定时器,继续录制
+                recordController.cancelBackwardDelay();
                 // TODO: 追加事件信息到 event.json
                 return;
             }

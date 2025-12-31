@@ -43,6 +43,9 @@ public class EventRecorder {
     // 后向录制时长: 15 秒
     private static final long BACKWARD_DURATION_MS = 15 * 1000;
 
+    // 最大事件录制时长: 2 分钟 (标定量)
+    private static final long MAX_EVENT_DURATION_MS = 2 * 60 * 1000;
+
     private final Handler handler;
     private final StorageManager storageManager;
 
@@ -53,9 +56,17 @@ public class EventRecorder {
     private String currentFilePath;
     private MediaMuxer mediaMuxer;
     private int videoTrackIndex = -1;
+    private long recordingStartTime = 0;  // 录制开始时间
 
     // 后向录制定时器
     private Runnable backwardStopRunnable;
+
+    // 最大时长检查定时器
+    private Runnable maxDurationCheckRunnable;
+
+    // 保存当前视频格式和回调 (用于分段重启)
+    private MediaFormat currentVideoFormat;
+    private EventCallback currentCallback;
 
     /**
      * 事件回调接口
@@ -75,8 +86,6 @@ public class EventRecorder {
          */
         void onError(String error);
     }
-
-    private EventCallback currentCallback;
 
     /**
      * 构造函数
@@ -115,6 +124,7 @@ public class EventRecorder {
         this.currentEventType = eventType;
         this.currentEventLevel = eventLevel;
         this.currentCallback = callback;
+        this.currentVideoFormat = videoFormat;  // 保存视频格式 (用于分段重启)
 
         handler.post(() -> {
             try {
@@ -148,9 +158,15 @@ public class EventRecorder {
                 // 4. 写入缓存帧 (前向 15s)
                 writeFrames(cachedFrames);
 
+                // 5. 记录录制开始时间
+                recordingStartTime = System.currentTimeMillis();
+
+                // 6. 启动最大时长检查定时器 (2分钟)
+                startMaxDurationTimer();
+
                 isRecording = true;
 
-                Logger.i(TAG, "Event recording started: " + currentFilePath);
+                Logger.i(TAG, "Event recording started: " + currentFilePath + " (max duration: 2min)");
 
             } catch (IOException e) {
                 Logger.e(TAG, "Failed to start event recording: " + e.getMessage());
@@ -219,6 +235,9 @@ public class EventRecorder {
                 handler.removeCallbacks(backwardStopRunnable);
                 backwardStopRunnable = null;
             }
+
+            // 取消最大时长定时器
+            cancelMaxDurationTimer();
 
             // 停止 MediaMuxer
             releaseMediaMuxer();
@@ -306,5 +325,123 @@ public class EventRecorder {
         String fileName = eventType + "_L" + eventLevel + "_" + timestamp + "_BACK.mp4";
 
         return eventDir + "/" + fileName;
+    }
+
+    /**
+     * 启动最大时长检查定时器
+     * <p>
+     * 2分钟定时器,达到时长后自动分段重启录制
+     */
+    private void startMaxDurationTimer() {
+        // 取消之前的定时器
+        cancelMaxDurationTimer();
+
+        maxDurationCheckRunnable = () -> {
+            long elapsedTime = System.currentTimeMillis() - recordingStartTime;
+            Logger.w(TAG, "Max duration reached: " + (elapsedTime / 1000) + "s, restart recording");
+
+            // 自动分段重启录制
+            restartEventRecording();
+        };
+
+        handler.postDelayed(maxDurationCheckRunnable, MAX_EVENT_DURATION_MS);
+        Logger.d(TAG, "Max duration timer started (2min)");
+    }
+
+    /**
+     * 取消最大时长检查定时器
+     */
+    private void cancelMaxDurationTimer() {
+        if (maxDurationCheckRunnable != null) {
+            handler.removeCallbacks(maxDurationCheckRunnable);
+            maxDurationCheckRunnable = null;
+            Logger.d(TAG, "Max duration timer canceled");
+        }
+    }
+
+    /**
+     * 自动分段重启录制
+     * <p>
+     * 流程:
+     * 1. 停止当前 MediaMuxer 并生成文件
+     * 2. 立即开启新文件录制 (无前向缓存)
+     * 3. 重新启动2分钟定时器
+     */
+    private void restartEventRecording() {
+        Logger.i(TAG, "Restart event recording (segment)");
+
+        handler.post(() -> {
+            if (!isRecording) {
+                Logger.w(TAG, "Not recording, cannot restart");
+                return;
+            }
+
+            // 1. 停止当前 MediaMuxer
+            String previousFilePath = currentFilePath;
+            releaseMediaMuxer();
+
+            // 2. 通知上一个文件生成完成
+            if (currentCallback != null) {
+                currentCallback.onEventFileGenerated(previousFilePath);
+            }
+            Logger.i(TAG, "Segment file generated: " + previousFilePath);
+
+            // 3. 立即开启新文件录制 (无前向缓存,继续实时录制)
+            try {
+                // 检查存储空间
+                StorageManager.FileType fileType = currentEventType.equals("APH") ?
+                        StorageManager.FileType.HIGH_RISK :
+                        StorageManager.FileType.LOW_RISK;
+
+                long estimatedSize = 50 * 1024 * 1024; // 预估 50MB
+                if (!storageManager.checkSpace(fileType, estimatedSize)) {
+                    Logger.e(TAG, "Insufficient storage for segment");
+                    if (currentCallback != null) {
+                        currentCallback.onError("Insufficient storage for segment");
+                    }
+                    isRecording = false;
+                    return;
+                }
+
+                // 创建新文件
+                currentFilePath = generateFilePath(currentEventType, currentEventLevel);
+                File outputFile = new File(currentFilePath);
+                File parentDir = outputFile.getParentFile();
+                if (parentDir != null && !parentDir.exists()) {
+                    parentDir.mkdirs();
+                }
+
+                // 初始化新 MediaMuxer
+                mediaMuxer = new MediaMuxer(currentFilePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                videoTrackIndex = mediaMuxer.addTrack(currentVideoFormat);
+                mediaMuxer.start();
+
+                // 重置录制开始时间
+                recordingStartTime = System.currentTimeMillis();
+
+                // 重新启动2分钟定时器
+                startMaxDurationTimer();
+
+                Logger.i(TAG, "Segment recording started: " + currentFilePath);
+
+            } catch (IOException e) {
+                Logger.e(TAG, "Failed to restart event recording: " + e.getMessage());
+                if (currentCallback != null) {
+                    currentCallback.onError("Failed to restart: " + e.getMessage());
+                }
+                isRecording = false;
+            }
+        });
+    }
+
+    /**
+     * 取消后向延迟定时器 (用于重复触发事件时)
+     */
+    public void cancelBackwardDelay() {
+        if (backwardStopRunnable != null) {
+            handler.removeCallbacks(backwardStopRunnable);
+            backwardStopRunnable = null;
+            Logger.i(TAG, "Backward delay canceled due to new event");
+        }
     }
 }

@@ -165,6 +165,103 @@ public boolean isDoorLocked()
 
 ---
 
+### ✅ 阶段 5: VideoManager (已完成基础架构 + 紧急修复)
+
+**提交**: (待提交)
+
+**完成内容**:
+
+#### 5.1 核心视频录制模块 (已实现)
+- [x] VideoManager.java - 视频管理器统一入口
+- [x] VideoEncoder.java - MediaCodec H.264 编码器 (Note: 使用 H.264 而非 H.265)
+- [x] CircularBuffer.java - 15s 循环缓存
+- [x] EventRecorder.java - APL/APH 事件录制
+- [x] RecordController.java - 录制控制器 (集成 Encoder + Buffer + Recorder)
+- [x] CameraController.java - Camera2 API 控制器
+- [x] VideoFrame.java - 视频帧数据结构
+
+**架构特点**:
+```
+Camera2 → VideoEncoder (H.264) → CircularBuffer (15s 内存)
+                                → EventRecorder (事件录制)
+```
+
+#### 5.2 紧急修复: 满足产品需求 4.4 合规性 (2025-12-31)
+
+**问题发现**:
+产品需求 4.4 检查发现 **2个关键缺陷**:
+1. ❌ **缺少2分钟最大时长限制** (P0 阻塞)
+2. ❌ **重复触发事件时未取消后向延迟定时器** (P1 严重Bug)
+
+**修复内容**:
+
+##### 修复1: 2分钟最大时长限制
+**文件**: EventRecorder.java
+- [x] 新增常量 MAX_EVENT_DURATION_MS = 2 * 60 * 1000
+- [x] 新增字段 recordingStartTime, maxDurationCheckRunnable
+- [x] startEventRecording(): 记录开始时间 + 启动2分钟定时器
+- [x] startMaxDurationTimer(): 2分钟定时器,超时触发 restartEventRecording()
+- [x] cancelMaxDurationTimer(): 取消定时器
+- [x] restartEventRecording(): 自动分段逻辑
+  - 停止当前 MediaMuxer 并回调文件生成
+  - 立即创建新文件 (无前向缓存)
+  - 重置录制开始时间
+  - 重新启动2分钟定时器
+- [x] stopEventRecording(): 增加取消定时器逻辑
+
+**效果**:
+- 事件持续 > 2分钟时自动分段,生成多个2分钟视频文件
+- 符合产品需求: "达到最大时长限制但事件仍然存在时,需要重新开启录制一段视频"
+
+##### 修复2: 重复触发事件时取消后向延迟
+**文件**: EventRecorder.java, RecordController.java, VideoManager.java
+
+- [x] EventRecorder.cancelBackwardDelay(): 公开方法,取消后向延迟定时器
+- [x] RecordController.cancelBackwardDelay(): 委托调用 EventRecorder
+- [x] VideoManager.eventStart(): 修改重复触发逻辑
+  ```java
+  if (isWriting) {
+      // 修复前: 直接 return,定时器继续运行 → Bug
+      // 修复后: 取消后向延迟,继续录制 → 正确
+      recordController.cancelBackwardDelay();
+      return;
+  }
+  ```
+
+**效果**:
+- 事件1结束 → 启动15秒后向延迟 → 5秒后事件2触发 → **取消延迟**,继续录制
+- 符合产品需求: "若在触发事件后15s,再次触发告警事件,应继续录制"
+
+#### 5.3 产品需求 4.4 合规性验证结果
+
+**需求**: 哨兵模式录制要求
+
+| 需求项 | 产品要求 | 实现状态 | 代码位置 |
+|--------|---------|----------|----------|
+| ✅ 1 | 15秒循环缓存 | **满足** | CircularBuffer.java:30 |
+| ✅ 2 | 未告警时循环覆盖 | **满足** | RecordController.java:124 |
+| ✅ 3 | 告警时持续录制 | **满足** | EventRecorder.java:170 |
+| ✅ 4 | 2分钟最大时长限制 | **满足** (修复后) | EventRecorder.java:47,332-432 |
+| ✅ 5 | 15秒内再次触发 | **满足** (修复后) | VideoManager.java:177 |
+| ✅ 6 | SD卡存储 | **满足** | EventRecorder.java:40 |
+
+**合规率**: **100%** (6/6 满足)
+
+#### 5.4 代码统计
+- 新增文件: 7 个 (VideoManager, VideoEncoder, CircularBuffer, EventRecorder, RecordController, CameraController, VideoFrame)
+- 修复文件: 3 个 (EventRecorder, RecordController, VideoManager)
+- 总代码行数: ~1500 行
+- 新增功能: 2分钟自动分段 + 重复触发修复
+
+#### 5.5 待实现功能 (P1-P2)
+- [ ] WatermarkRenderer.java (OpenGL ES 3.0 水印渲染)
+- [ ] H.265 编码器 (当前使用 H.264)
+- [ ] AVM SDK 对接 (当前使用 Camera2 API)
+- [ ] 远程推流功能
+- [ ] 元数据管理 (event.json)
+
+---
+
 ## 待完成阶段
 
 ### 🔜 阶段 4: ConditionChecker (1 人天)
@@ -175,18 +272,6 @@ public boolean isDoorLocked()
 - [ ] checkActiveConditions()
 - [ ] 复用 legacy ODC Filter 逻辑
 - [ ] 使用 CarSignalManager getter 方法
-
----
-
-### 🔜 阶段 5: VideoManager (8-10 人天, 最复杂)
-
-**待实现**:
-- [ ] VideoManager.java
-- [ ] WatermarkRenderer.java (OpenGL ES 3.0)
-- [ ] VideoEncoder.java (MediaCodec H.265)
-- [ ] CircularBuffer.java (15s 循环缓存)
-- [ ] EventRecorder.java (APL/APH 事件录制)
-- [ ] AvmAdapter.java (AVM SDK 对接)
 
 ---
 
