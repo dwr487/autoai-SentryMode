@@ -26,9 +26,9 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
 
     private final Context context;
     private final com.autoai.sentrymode.core.power.PowerManager powerManager;
+    private final com.autoai.sentrymode.core.video.VideoManager videoManager;
 
     // TODO: 注入其他依赖模块
-    // private final VideoManager videoManager;
     // private final AlgoController algoController;
 
     public SentrySideEffectExecutor(Handler handler, SentryStateMachine stateMachine, Context context) {
@@ -38,8 +38,10 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         // 初始化 PowerManager
         this.powerManager = new com.autoai.sentrymode.core.power.PowerManager(context, handler);
 
+        // 初始化 VideoManager
+        this.videoManager = new com.autoai.sentrymode.core.video.VideoManager(context, handler);
+
         // TODO: 初始化其他依赖
-        // this.videoManager = new VideoManager(context);
         // this.algoController = new AlgoController(context);
     }
 
@@ -59,7 +61,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         cancelAllTimers();
 
         // 停止所有模块
-        // TODO: videoManager.stopRecording();
+        videoManager.stopRecording();
         // TODO: algoController.stop();
         powerManager.requestHvOff();
 
@@ -119,7 +121,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         Logger.i(TAG, "Enter PAUSED state - pause sentry mode");
 
         // 1. 停止录像和算法
-        // TODO: videoManager.stopRecording();
+        videoManager.stopRecording();
         // TODO: algoController.stop();
 
         // 2. 启动 15 分钟超时定时器
@@ -133,7 +135,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         Logger.i(TAG, "Exit ACTIVE state");
 
         // 停止录像和算法
-        // TODO: videoManager.stopRecording();
+        videoManager.stopRecording();
         // TODO: algoController.stop();
 
         // 下高压
@@ -157,7 +159,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     /**
      * 检查激活条件
      */
-    private boolean checkActiveConditions() {
+    private boolean  checkActiveConditions() {
         // TODO: 实现条件检查
         // return checkSOC()
         //     && checkPGear()
@@ -246,19 +248,31 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         Logger.i(TAG, "Start video and algorithm");
 
         // 启动视频录制
-        // TODO: videoManager.startRecording(new VideoManager.VideoCallback() {
-        //     @Override
-        //     public void onError(String error) {
-        //         Logger.e(TAG, "Video error: " + error);
-        //         triggerSystemFault(
-        //             SystemFaultEvent.FaultType.VIDEO_ERROR,
-        //             "Video error: " + error
-        //         );
-        //     }
-        // });
+        videoManager.startRecording(new com.autoai.sentrymode.core.video.VideoManager.VideoCallback() {
+            @Override
+            public void onReady() {
+                Logger.i(TAG, "Video recording ready");
+                // TODO: 启动算法监控
+            }
 
-        // 启动算法监控
-        // TODO: algoController.start(new AlgoController.AlgoCallback() {
+            @Override
+            public void onError(String error) {
+                Logger.e(TAG, "Video error: " + error);
+                triggerSystemFault(
+                        SystemFaultEvent.FaultType.SYSTEM_ERROR,
+                        "Video error: " + error
+                );
+            }
+
+            @Override
+            public void onFileGenerated(String filePath) {
+                Logger.i(TAG, "Video file generated: " + filePath);
+                // TODO: 上传云端
+            }
+        });
+
+        // TODO: 启动算法监控
+        // algoController.start(new AlgoController.AlgoCallback() {
         //     @Override
         //     public void onRiskDetected(RiskLevel level, String type, String id) {
         //         handler.post(() -> {
@@ -267,6 +281,6 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         //     }
         // });
 
-        Logger.i(TAG, "Video and algorithm started (TODO)");
+        Logger.i(TAG, "Video recording started");
     }
 }

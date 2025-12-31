@@ -19,7 +19,6 @@ import com.autoai.sentrymode.utils.Logger;
  */
 public abstract class SideEffectExecutor {
     private static final String TAG = "SideEffectExecutor";
-
     protected static final long PRE_ARMED_DELAY = 60 * 1000;      // 60 秒
     protected static final long PAUSE_TIMEOUT = 15 * 60 * 1000;   // 15 分钟
 
