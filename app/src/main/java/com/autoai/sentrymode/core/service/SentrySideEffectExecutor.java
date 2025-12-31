@@ -25,19 +25,21 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     private static final String TAG = "SentrySideEffectExecutor";
 
     private final Context context;
+    private final com.autoai.sentrymode.core.power.PowerManager powerManager;
 
-    // TODO: 注入依赖模块
+    // TODO: 注入其他依赖模块
     // private final VideoManager videoManager;
-    // private final PowerManager powerManager;
     // private final AlgoController algoController;
 
     public SentrySideEffectExecutor(Handler handler, SentryStateMachine stateMachine, Context context) {
         super(handler, stateMachine);
         this.context = context;
 
-        // TODO: 初始化依赖
+        // 初始化 PowerManager
+        this.powerManager = new com.autoai.sentrymode.core.power.PowerManager(context, handler);
+
+        // TODO: 初始化其他依赖
         // this.videoManager = new VideoManager(context);
-        // this.powerManager = new PowerManager(context);
         // this.algoController = new AlgoController(context);
     }
 
@@ -56,10 +58,10 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         // 取消所有定时器
         cancelAllTimers();
 
-        // TODO: 停止所有模块
-        // videoManager.stopRecording();
-        // algoController.stop();
-        // powerManager.requestHvOff();
+        // 停止所有模块
+        // TODO: videoManager.stopRecording();
+        // TODO: algoController.stop();
+        powerManager.requestHvOff();
 
         Logger.i(TAG, "Cleanup completed");
     }
@@ -135,7 +137,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         // TODO: algoController.stop();
 
         // 下高压
-        // TODO: powerManager.requestHvOff();
+        powerManager.requestHvOff();
 
         Logger.i(TAG, "ACTIVE exit completed");
     }
@@ -171,67 +173,46 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     /**
      * 远程控制激活流程
      * <p>
-     * 复用现有 Filter 链:
-     * ROdcFilter → RNetWorkWakeUpFilter → RCarModeEnterFilter → RHighVoteConFilter
+     * 注意: 网络唤醒由 T-Box 负责,ICC 只需上高压
      */
     private void executeRemoteActivation() {
-        Logger.i(TAG, "Execute remote activation flow");
+        Logger.i(TAG, "Execute remote activation flow (T-Box handles network)");
 
-        // TODO: 复用现有 Filter 链
-        // FilterChain chain = new FilterChain();
-        // chain.addFilter(new ROdcFilter());
-        // chain.addFilter(new RNetWorkWakeUpFilter());
-        // chain.addFilter(new RCarModeEnterFilter());
-        // chain.addFilter(new RHighVoteConFilter(this::onHvReady, this::onHvFailed));
-        // chain.execute();
-
-        // 临时实现: 直接上高压
+        // 直接请求上高压 (30s 超时监控)
         requestHighVoltage();
     }
 
     /**
      * 本地控制激活流程
      * <p>
-     * 复用现有 Filter 链:
-     * LOdcFilter → LNetWorkWakeUpFilter → LHighVoteConFilter
+     * 注意: 网络唤醒由 T-Box 负责,ICC 只需上高压
      */
     private void executeLocalActivation() {
-        Logger.i(TAG, "Execute local activation flow");
+        Logger.i(TAG, "Execute local activation flow (T-Box handles network)");
 
-        // TODO: 复用现有 Filter 链
-        // FilterChain chain = new FilterChain();
-        // chain.addFilter(new LOdcFilter());
-        // chain.addFilter(new LNetWorkWakeUpFilter());
-        // chain.addFilter(new LHighVoteConFilter(this::onHvReady, this::onHvFailed));
-        // chain.execute();
-
-        // 临时实现: 直接上高压
+        // 直接请求上高压 (30s 超时监控)
         requestHighVoltage();
     }
 
     // ========== 上高压流程 ==========
 
     /**
-     * 请求上高压
+     * 请求上高压 (带 30s 超时监控)
      */
     private void requestHighVoltage() {
         Logger.i(TAG, "Request high voltage");
 
-        // TODO: 调用 PowerManager
-        // powerManager.requestHvOn(new PowerManager.HvCallback() {
-        //     @Override
-        //     public void onHvReady() {
-        //         onHighVoltageReady();
-        //     }
-        //
-        //     @Override
-        //     public void onHvFailed(String reason) {
-        //         onHighVoltageFailed(reason);
-        //     }
-        // });
+        powerManager.requestHvOn(new com.autoai.sentrymode.core.power.PowerManager.HvCallback() {
+            @Override
+            public void onHvReady() {
+                onHighVoltageReady();
+            }
 
-        // 临时实现: 模拟成功
-        handler.postDelayed(this::onHighVoltageReady, 2000);
+            @Override
+            public void onHvFailed(String reason) {
+                onHighVoltageFailed(reason);
+            }
+        });
     }
 
     /**
