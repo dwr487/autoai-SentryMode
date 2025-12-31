@@ -1,30 +1,23 @@
 package com.autoai.sentrymode.core.video;
 
 import android.content.Context;
-import android.media.MediaRecorder;
+import android.media.MediaFormat;
 import android.os.Handler;
-import android.os.Environment;
 
+import com.autoai.sentrymode.core.storage.StorageManager;
 import com.autoai.sentrymode.utils.Logger;
 
-import java.io.File;
-import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-
 /**
- * 录制控制器 - 基于 MediaRecorder
+ * 录制控制器 - 集成 VideoEncoder + CircularBuffer + EventRecorder
  * <p>
- * 负责视频录制和文件管理:
- * 1. 循环录制 (持续录制,不落盘)
- * 2. 事件录制 (触发落盘,包含前向15s+实时+后向15s)
- * 3. 文件命名和存储
+ * 架构:
+ * Camera2 → VideoEncoder → CircularBuffer (循环缓存)
+ *                        → EventRecorder (事件录制)
  * <p>
- * 使用标准 Android MediaRecorder API:
- * - MediaRecorder: 录制器
- * - VideoEncoder: H.264/H.265
- * - AudioEncoder: AAC
+ * 工作流程:
+ * 1. 循环录制模式: 帧 → CircularBuffer (15s 内存缓存)
+ * 2. 事件触发: 导出 CircularBuffer 快照 + 继续录制 + 后向 15s
+ * 3. 文件生成: APH/APL_L{level}_{timestamp}_BACK.mp4
  *
  * @author ICC Team
  * @version 1.0
@@ -32,41 +25,51 @@ import java.util.Locale;
 public class RecordController {
     private static final String TAG = "RecordController";
 
-    // 录制配置
-    private static final int VIDEO_WIDTH = 1920;
-    private static final int VIDEO_HEIGHT = 1080;
-    private static final int VIDEO_BITRATE = 6 * 1024 * 1024; // 6 Mbps
-    private static final int VIDEO_FRAME_RATE = 30;
-    private static final int AUDIO_BITRATE = 128 * 1024; // 128 Kbps
-    private static final int AUDIO_SAMPLE_RATE = 44100;
-
-    // 文件路径
-    private static final String ROOT_PATH = Environment.getExternalStorageDirectory() + "/SentryMode";
-    private static final String DATE_FORMAT = "yyyyMMdd_HHmmss";
-
     private final Context context;
     private final Handler handler;
+    private final StorageManager storageManager;
 
-    // 录制器状态
-    private volatile MediaRecorder mediaRecorder;
+    // 核心组件
+    private final VideoEncoder videoEncoder;
+    private final CircularBuffer circularBuffer;
+    private final EventRecorder eventRecorder;
+
+    // 录制状态
     private volatile boolean isRecording = false;
-    private String currentFilePath;
+    private volatile boolean isEventRecording = false;
+    private MediaFormat currentVideoFormat;
 
-    private RecordCallback currentCallback;
+    // 回调
+    private RecordCallback recordCallback;
 
     /**
      * 录制回调接口
      */
     public interface RecordCallback {
         /**
-         * 录制已开始
+         * 循环录制已开始
          */
-        void onStarted();
+        void onCircularRecordingStarted();
 
         /**
-         * 录制已停止
+         * 循环录制已停止
          */
-        void onStopped();
+        void onCircularRecordingStopped();
+
+        /**
+         * 事件录制已开始
+         *
+         * @param eventType  事件类型
+         * @param eventLevel 事件等级
+         */
+        void onEventRecordingStarted(String eventType, int eventLevel);
+
+        /**
+         * 事件文件已生成
+         *
+         * @param filePath 文件路径
+         */
+        void onEventFileGenerated(String filePath);
 
         /**
          * 录制错误
@@ -74,189 +77,243 @@ public class RecordController {
          * @param error 错误信息
          */
         void onError(String error);
-
-        /**
-         * 文件已生成
-         *
-         * @param filePath 文件路径
-         */
-        void onFileGenerated(String filePath);
     }
 
     /**
      * 构造函数
      *
-     * @param context 上下文
-     * @param handler 工作线程 Handler
+     * @param context        上下文
+     * @param handler        工作线程 Handler
+     * @param storageManager 存储管理器
      */
-    public RecordController(Context context, Handler handler) {
+    public RecordController(Context context, Handler handler, StorageManager storageManager) {
         this.context = context;
         this.handler = handler;
+        this.storageManager = storageManager;
 
-        // 创建存储目录
-        File rootDir = new File(ROOT_PATH);
-        if (!rootDir.exists()) {
-            rootDir.mkdirs();
-        }
+        // 初始化核心组件
+        this.videoEncoder = new VideoEncoder(handler);
+        this.circularBuffer = new CircularBuffer();
+        this.eventRecorder = new EventRecorder(handler, storageManager);
 
-        Logger.i(TAG, "RecordController initialized, root path: " + ROOT_PATH);
+        Logger.i(TAG, "RecordController initialized");
     }
 
     /**
      * 开始循环录制
      * <p>
-     * 持续录制到临时文件,不保存
-     * 用于提供 15s 前向缓存
+     * 启动 VideoEncoder,帧数据写入 CircularBuffer
      *
      * @param callback 录制回调
+     * @return true=启动成功, false=启动失败
      */
-    public void startCircularRecording(RecordCallback callback) {
+    public boolean startCircularRecording(RecordCallback callback) {
         Logger.i(TAG, "Start circular recording");
 
         if (isRecording) {
-            Logger.w(TAG, "Already recording, ignore");
-            return;
+            Logger.w(TAG, "Already recording");
+            return false;
         }
 
-        this.currentCallback = callback;
+        this.recordCallback = callback;
 
-        try {
-            // 创建临时文件路径
-            currentFilePath = getTempFilePath();
+        // 启动编码器
+        boolean success = videoEncoder.start(new VideoEncoder.FrameCallback() {
+            @Override
+            public void onFrameEncoded(VideoFrame frame) {
+                // 写入循环缓存
+                circularBuffer.addFrame(frame);
 
-            // 初始化 MediaRecorder
-            mediaRecorder = new MediaRecorder();
-            configureMediaRecorder(mediaRecorder, currentFilePath);
+                // 如果正在事件录制,同时写入事件文件
+                if (isEventRecording) {
+                    eventRecorder.writeFrame(frame);
+                }
+            }
 
-            // 准备录制
-            mediaRecorder.prepare();
+            @Override
+            public void onOutputFormatChanged(MediaFormat format) {
+                Logger.i(TAG, "Video format: " + format);
+                currentVideoFormat = format;
+            }
 
-            // 开始录制
-            mediaRecorder.start();
+            @Override
+            public void onError(String error) {
+                Logger.e(TAG, "Encoder error: " + error);
+                if (recordCallback != null) {
+                    recordCallback.onError("Encoder error: " + error);
+                }
+            }
+        });
 
+        if (success) {
             isRecording = true;
 
-            Logger.i(TAG, "Circular recording started: " + currentFilePath);
-            callback.onStarted();
-
-        } catch (IOException e) {
-            Logger.e(TAG, "Failed to start circular recording: " + e.getMessage());
-            releaseMediaRecorder();
-            callback.onError("Failed to start recording: " + e.getMessage());
-        } catch (IllegalStateException e) {
-            Logger.e(TAG, "MediaRecorder illegal state: " + e.getMessage());
-            releaseMediaRecorder();
-            callback.onError("MediaRecorder error: " + e.getMessage());
+            Logger.i(TAG, "Circular recording started");
+            if (callback != null) {
+                callback.onCircularRecordingStarted();
+            }
+        } else {
+            Logger.e(TAG, "Failed to start circular recording");
+            if (callback != null) {
+                callback.onError("Failed to start encoder");
+            }
         }
+
+        return success;
     }
 
     /**
-     * 停止录制
+     * 停止循环录制
      */
-    public void stopRecording() {
-        Logger.i(TAG, "Stop recording");
+    public void stopCircularRecording() {
+        Logger.i(TAG, "Stop circular recording");
 
         if (!isRecording) {
-            Logger.w(TAG, "Not recording, ignore");
+            Logger.w(TAG, "Not recording");
             return;
         }
 
-        try {
-            if (mediaRecorder != null) {
-                mediaRecorder.stop();
-            }
-        } catch (RuntimeException e) {
-            Logger.e(TAG, "MediaRecorder stop error: " + e.getMessage());
-        } finally {
-            releaseMediaRecorder();
-            isRecording = false;
+        // 停止编码器
+        videoEncoder.stop();
 
-            if (currentCallback != null) {
-                currentCallback.onStopped();
-            }
+        // 清空循环缓存
+        circularBuffer.clear();
+
+        isRecording = false;
+
+        Logger.i(TAG, "Circular recording stopped");
+        if (recordCallback != null) {
+            recordCallback.onCircularRecordingStopped();
         }
-
-        Logger.i(TAG, "Recording stopped");
     }
 
     /**
      * 开始事件录制
      * <p>
-     * 将当前循环录制的内容保存为事件文件
+     * 流程:
+     * 1. 导出 CircularBuffer 快照 (前向 15s)
+     * 2. 启动 EventRecorder
+     * 3. 继续写入实时帧
+     * 4. 事件结束后继续录制 15s (后向)
      *
-     * @param eventType      事件类型
-     * @param eventLevel     事件等级
-     * @param forwardDuration 前向时长 (ms)
-     * @param maxDuration    最大时长 (ms)
+     * @param eventType  事件类型 ("APH" 或 "APL")
+     * @param eventLevel 事件等级 (1-3)
+     * @return true=启动成功, false=启动失败
      */
-    public void startEventRecording(String eventType, int eventLevel, long forwardDuration, long maxDuration) {
+    public boolean startEventRecording(String eventType, int eventLevel) {
         Logger.i(TAG, "Start event recording: type=" + eventType + ", level=" + eventLevel);
 
         if (!isRecording) {
-            Logger.w(TAG, "Not recording, cannot start event recording");
-            return;
+            Logger.e(TAG, "Not in circular recording mode");
+            if (recordCallback != null) {
+                recordCallback.onError("Not in circular recording mode");
+            }
+            return false;
         }
 
-        try {
-            // 停止当前循环录制
-            if (mediaRecorder != null) {
-                mediaRecorder.stop();
+        if (isEventRecording) {
+            Logger.w(TAG, "Already in event recording");
+            return false;
+        }
+
+        if (currentVideoFormat == null) {
+            Logger.e(TAG, "Video format not ready");
+            if (recordCallback != null) {
+                recordCallback.onError("Video format not ready");
             }
+            return false;
+        }
 
-            // 重命名临时文件为事件文件
-            String eventFilePath = getEventFilePath(eventType, eventLevel);
-            File tempFile = new File(currentFilePath);
-            File eventFile = new File(eventFilePath);
+        // 获取循环缓存快照 (前向 15s)
+        handler.post(() -> {
+            try {
+                // 导出快照
+                java.util.List<VideoFrame> cachedFrames = circularBuffer.snapshot();
 
-            if (tempFile.exists()) {
-                boolean renamed = tempFile.renameTo(eventFile);
-                if (renamed) {
-                    Logger.i(TAG, "Event file created: " + eventFilePath);
-                    if (currentCallback != null) {
-                        currentCallback.onFileGenerated(eventFilePath);
-                    }
-                } else {
-                    Logger.e(TAG, "Failed to rename temp file");
+                Logger.i(TAG, "Snapshot exported: " + cachedFrames.size() + " frames, " +
+                        circularBuffer.getStats());
+
+                // 启动事件录制
+                eventRecorder.startEventRecording(
+                        eventType,
+                        eventLevel,
+                        cachedFrames,
+                        currentVideoFormat,
+                        new EventRecorder.EventCallback() {
+                            @Override
+                            public void onEventFileGenerated(String filePath) {
+                                Logger.i(TAG, "Event file generated: " + filePath);
+                                isEventRecording = false;
+
+                                if (recordCallback != null) {
+                                    recordCallback.onEventFileGenerated(filePath);
+                                }
+                            }
+
+                            @Override
+                            public void onError(String error) {
+                                Logger.e(TAG, "Event recording error: " + error);
+                                isEventRecording = false;
+
+                                if (recordCallback != null) {
+                                    recordCallback.onError("Event recording error: " + error);
+                                }
+                            }
+                        }
+                );
+
+                isEventRecording = true;
+
+                Logger.i(TAG, "Event recording started");
+                if (recordCallback != null) {
+                    recordCallback.onEventRecordingStarted(eventType, eventLevel);
+                }
+
+            } catch (Exception e) {
+                Logger.e(TAG, "Failed to start event recording: " + e.getMessage());
+                if (recordCallback != null) {
+                    recordCallback.onError("Failed to start event recording: " + e.getMessage());
                 }
             }
+        });
 
-            // 重新开始循环录制
-            releaseMediaRecorder();
-            currentFilePath = getTempFilePath();
-
-            mediaRecorder = new MediaRecorder();
-            configureMediaRecorder(mediaRecorder, currentFilePath);
-            mediaRecorder.prepare();
-            mediaRecorder.start();
-
-            Logger.i(TAG, "Event recording started, continue circular recording");
-
-            // 启动超时保护
-            handler.postDelayed(() -> {
-                Logger.w(TAG, "Event recording timeout, stop");
-                stopEventRecording();
-            }, maxDuration);
-
-        } catch (IOException e) {
-            Logger.e(TAG, "Failed to start event recording: " + e.getMessage());
-            releaseMediaRecorder();
-            if (currentCallback != null) {
-                currentCallback.onError("Failed to start event recording");
-            }
-        }
+        return true;
     }
 
     /**
-     * 停止事件录制
+     * 结束事件录制 (启动后向 15s 延迟)
+     */
+    public void endEventRecording() {
+        Logger.i(TAG, "End event recording");
+
+        if (!isEventRecording) {
+            Logger.w(TAG, "Not in event recording");
+            return;
+        }
+
+        // 通知 EventRecorder 结束 (启动后向 15s 延迟)
+        eventRecorder.endEventRecording();
+
+        Logger.i(TAG, "Event recording ending (backward 15s delay)");
+    }
+
+    /**
+     * 立即停止事件录制
      */
     public void stopEventRecording() {
-        Logger.i(TAG, "Stop event recording");
+        Logger.i(TAG, "Stop event recording immediately");
 
-        // 事件录制实际上就是保存当前循环录制
-        // 不需要额外操作,只是停止超时计时器
-        handler.removeCallbacksAndMessages(null);
+        if (!isEventRecording) {
+            Logger.w(TAG, "Not in event recording");
+            return;
+        }
 
-        Logger.i(TAG, "Event recording stopped, continue circular recording");
+        // 立即停止
+        eventRecorder.stopEventRecording();
+
+        isEventRecording = false;
+
+        Logger.i(TAG, "Event recording stopped");
     }
 
     /**
@@ -264,102 +321,57 @@ public class RecordController {
      */
     public void release() {
         Logger.i(TAG, "Release RecordController");
-        stopRecording();
 
-        // 删除临时文件
-        if (currentFilePath != null) {
-            File tempFile = new File(currentFilePath);
-            if (tempFile.exists()) {
-                tempFile.delete();
-            }
-        }
-    }
+        stopCircularRecording();
 
-    // ========== 内部方法 ==========
+        videoEncoder.release();
+        circularBuffer.clear();
 
-    /**
-     * 配置 MediaRecorder
-     */
-    private void configureMediaRecorder(MediaRecorder recorder, String outputPath) {
-        recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
-        recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
-
-        recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-
-        recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-        recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-
-        recorder.setVideoSize(VIDEO_WIDTH, VIDEO_HEIGHT);
-        recorder.setVideoEncodingBitRate(VIDEO_BITRATE);
-        recorder.setVideoFrameRate(VIDEO_FRAME_RATE);
-
-        recorder.setAudioEncodingBitRate(AUDIO_BITRATE);
-        recorder.setAudioSamplingRate(AUDIO_SAMPLE_RATE);
-
-        recorder.setOutputFile(outputPath);
-
-        // 设置错误监听
-        recorder.setOnErrorListener((mr, what, extra) -> {
-            Logger.e(TAG, "MediaRecorder error: what=" + what + ", extra=" + extra);
-            if (currentCallback != null) {
-                currentCallback.onError("Recording error: " + what);
-            }
-        });
-
-        // 设置信息监听
-        recorder.setOnInfoListener((mr, what, extra) -> {
-            Logger.d(TAG, "MediaRecorder info: what=" + what + ", extra=" + extra);
-        });
+        recordCallback = null;
     }
 
     /**
-     * 释放 MediaRecorder
-     */
-    private void releaseMediaRecorder() {
-        if (mediaRecorder != null) {
-            try {
-                mediaRecorder.reset();
-                mediaRecorder.release();
-            } catch (RuntimeException e) {
-                Logger.e(TAG, "Failed to release MediaRecorder: " + e.getMessage());
-            } finally {
-                mediaRecorder = null;
-            }
-        }
-    }
-
-    /**
-     * 获取临时文件路径
-     */
-    private String getTempFilePath() {
-        SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.getDefault());
-        String timestamp = sdf.format(new Date());
-        return ROOT_PATH + "/temp_" + timestamp + ".mp4";
-    }
-
-    /**
-     * 获取事件文件路径
-     */
-    private String getEventFilePath(String eventType, int eventLevel) {
-        SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.getDefault());
-        String timestamp = sdf.format(new Date());
-
-        // 创建事件目录
-        String eventDir = ROOT_PATH + "/" + timestamp;
-        File dir = new File(eventDir);
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
-
-        return eventDir + "/" + eventType + "_L" + eventLevel + "_" + timestamp + ".mp4";
-    }
-
-    /**
-     * 获取 MediaRecorder Surface
+     * 获取编码器 Input Surface
      *
      * @return Surface
      */
-    public android.view.Surface getSurface() {
-        return mediaRecorder != null ? mediaRecorder.getSurface() : null;
+    public android.view.Surface getInputSurface() {
+        return videoEncoder.getInputSurface();
+    }
+
+    /**
+     * 是否正在循环录制
+     *
+     * @return true=正在录制, false=未录制
+     */
+    public boolean isRecording() {
+        return isRecording;
+    }
+
+    /**
+     * 是否正在事件录制
+     *
+     * @return true=正在事件录制, false=未事件录制
+     */
+    public boolean isEventRecording() {
+        return isEventRecording;
+    }
+
+    /**
+     * 获取循环缓存统计信息
+     *
+     * @return 统计字符串
+     */
+    public String getBufferStats() {
+        return circularBuffer.getStats();
+    }
+
+    /**
+     * 获取存储统计信息
+     *
+     * @return 统计字符串
+     */
+    public String getStorageStats() {
+        return storageManager.getStats();
     }
 }

@@ -3,6 +3,7 @@ package com.autoai.sentrymode.core.video;
 import android.content.Context;
 import android.os.Handler;
 
+import com.autoai.sentrymode.core.storage.StorageManager;
 import com.autoai.sentrymode.utils.Logger;
 
 /**
@@ -10,9 +11,8 @@ import com.autoai.sentrymode.utils.Logger;
  * <p>
  * 负责视频录制的全生命周期管理:
  * 1. 相机管理 (CameraController)
- * 2. 录制控制 (循环录制 + 事件录制)
- * 3. 循环缓存 (15s前向缓存)
- * 4. 文件管理 (存储路径、磁盘空间)
+ * 2. 录制控制 (VideoEncoder + CircularBuffer + EventRecorder)
+ * 3. 存储管理 (StorageManager)
  * <p>
  * 复用 legacy RecordManager 逻辑:
  * - startRecord(): 开启循环录制
@@ -26,15 +26,11 @@ import com.autoai.sentrymode.utils.Logger;
 public class VideoManager {
     private static final String TAG = "VideoManager";
 
-    // 录制时长常量 (毫秒)
-    private static final long FORWARD_DURATION = 15 * 1000;   // 前向缓存 15s
-    private static final long BACKWARD_DURATION = 15 * 1000;  // 后向延迟 15s
-    private static final long MAX_EVENT_DURATION = 5 * 60 * 1000; // 单个事件最大 5 分钟
-
     private final Context context;
     private final Handler handler;
     private final CameraController cameraController;
     private final RecordController recordController;
+    private final StorageManager storageManager;
 
     // 状态管理
     private volatile boolean isRecording = false;
@@ -74,7 +70,8 @@ public class VideoManager {
         this.context = context;
         this.handler = handler;
         this.cameraController = new CameraController(context, handler);
-        this.recordController = new RecordController(context, handler);
+        this.storageManager = new StorageManager();
+        this.recordController = new RecordController(context, handler, storageManager);
 
         Logger.i(TAG, "VideoManager initialized");
     }
@@ -84,7 +81,7 @@ public class VideoManager {
      * <p>
      * 执行流程:
      * 1. 打开相机
-     * 2. 启动循环录制 (持续录制,循环缓存最新 15s)
+     * 2. 启动循环录制 (VideoEncoder + CircularBuffer)
      * 3. 回调 onReady
      * <p>
      * 对应 legacy: RecordManager.startRecord()
@@ -126,7 +123,7 @@ public class VideoManager {
      * 停止录制
      * <p>
      * 执行流程:
-     * 1. 停止录制
+     * 1. 停止循环录制
      * 2. 关闭相机
      * <p>
      * 对应 legacy: RecordManager.stopRecord()
@@ -141,7 +138,7 @@ public class VideoManager {
             }
 
             // 停止录制
-            recordController.stopRecording();
+            recordController.stopCircularRecording();
 
             // 关闭相机
             cameraController.closeCamera();
@@ -158,8 +155,7 @@ public class VideoManager {
      * <p>
      * 执行流程:
      * 1. 如果已在落盘,跳过 (继续当前录制)
-     * 2. 否则开始落盘: 前向15s + 实时录制
-     * 3. 启动超时保护 (最大5分钟)
+     * 2. 否则开始事件录制: 导出CircularBuffer + 启动EventRecorder
      * <p>
      * 对应 legacy: RecordManager.eventStart()
      *
@@ -181,17 +177,15 @@ public class VideoManager {
                 return;
             }
 
-            // 开始落盘
-            recordController.startEventRecording(
-                    eventType,
-                    eventLevel,
-                    FORWARD_DURATION,
-                    MAX_EVENT_DURATION
-            );
+            // 开始事件录制
+            boolean started = recordController.startEventRecording(eventType, eventLevel);
 
-            isWriting = true;
-
-            Logger.i(TAG, "Event recording started");
+            if (started) {
+                isWriting = true;
+                Logger.i(TAG, "Event recording started");
+            } else {
+                Logger.e(TAG, "Failed to start event recording");
+            }
         });
     }
 
@@ -199,8 +193,8 @@ public class VideoManager {
      * 事件结束 (风险解除)
      * <p>
      * 执行流程:
-     * 1. 延迟 15s 后停止落盘 (后向缓存)
-     * 2. 恢复循环录制状态
+     * 1. 通知 RecordController 结束事件录制
+     * 2. RecordController 会继续录制 15s (后向) 后自动停止
      * <p>
      * 对应 legacy: RecordManager.eventEnd()
      */
@@ -213,12 +207,13 @@ public class VideoManager {
                 return;
             }
 
-            // 延迟 15s 停止落盘
-            handler.postDelayed(() -> {
-                Logger.i(TAG, "Event recording stopped (after 15s backward)");
-                recordController.stopEventRecording();
-                isWriting = false;
-            }, BACKWARD_DURATION);
+            // 结束事件录制 (启动后向 15s 延迟)
+            recordController.endEventRecording();
+
+            // 标记将在后向延迟后恢复循环录制
+            isWriting = false;
+
+            Logger.i(TAG, "Event recording ending (will stop after 15s backward)");
         });
     }
 
@@ -253,6 +248,24 @@ public class VideoManager {
         return isWriting;
     }
 
+    /**
+     * 获取循环缓存统计信息
+     *
+     * @return 统计字符串
+     */
+    public String getBufferStats() {
+        return recordController.getBufferStats();
+    }
+
+    /**
+     * 获取存储统计信息
+     *
+     * @return 统计字符串
+     */
+    public String getStorageStats() {
+        return recordController.getStorageStats();
+    }
+
     // ========== 内部方法 ==========
 
     /**
@@ -261,17 +274,17 @@ public class VideoManager {
     private void startCircularRecording(VideoCallback callback) {
         Logger.i(TAG, "Start circular recording");
 
-        // Step 1: 先启动 MediaRecorder
-        recordController.startCircularRecording(new RecordController.RecordCallback() {
+        // Step 1: 先启动 VideoEncoder (RecordController)
+        boolean started = recordController.startCircularRecording(new RecordController.RecordCallback() {
             @Override
-            public void onStarted() {
-                Logger.i(TAG, "MediaRecorder started");
+            public void onCircularRecordingStarted() {
+                Logger.i(TAG, "VideoEncoder started");
 
                 // Step 2: 创建 Camera2 捕获会话
-                android.view.Surface surface = recordController.getSurface();
+                android.view.Surface surface = recordController.getInputSurface();
                 if (surface == null) {
-                    Logger.e(TAG, "MediaRecorder surface is null");
-                    callback.onError("Failed to get MediaRecorder surface");
+                    Logger.e(TAG, "VideoEncoder input surface is null");
+                    callback.onError("Failed to get encoder input surface");
                     return;
                 }
 
@@ -286,31 +299,43 @@ public class VideoManager {
                     @Override
                     public void onError(String error) {
                         Logger.e(TAG, "Capture session error: " + error);
-                        recordController.stopRecording();
+                        recordController.stopCircularRecording();
                         callback.onError(error);
                     }
                 });
             }
 
             @Override
-            public void onStopped() {
+            public void onCircularRecordingStopped() {
                 Logger.i(TAG, "Circular recording stopped");
                 cameraController.stopCaptureSession();
                 isRecording = false;
             }
 
             @Override
-            public void onError(String error) {
-                Logger.e(TAG, "Circular recording error: " + error);
-                isRecording = false;
-                callback.onError(error);
+            public void onEventRecordingStarted(String eventType, int eventLevel) {
+                Logger.i(TAG, "Event recording started: " + eventType + " L" + eventLevel);
             }
 
             @Override
-            public void onFileGenerated(String filePath) {
-                Logger.i(TAG, "File generated: " + filePath);
+            public void onEventFileGenerated(String filePath) {
+                Logger.i(TAG, "Event file generated: " + filePath);
+                isWriting = false;  // 事件录制完成,恢复循环录制状态
                 callback.onFileGenerated(filePath);
             }
+
+            @Override
+            public void onError(String error) {
+                Logger.e(TAG, "Recording error: " + error);
+                isRecording = false;
+                isWriting = false;
+                callback.onError(error);
+            }
         });
+
+        if (!started) {
+            Logger.e(TAG, "Failed to start circular recording");
+            callback.onError("Failed to start encoder");
+        }
     }
 }
