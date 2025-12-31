@@ -42,6 +42,11 @@
     <!-- 电源管理 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- 预约管理 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Android Car API 权限 -->
     <uses-permission android:name="android.car.permission.CAR_POWER" />
     <uses-permission android:name="android.car.permission.CAR_DRIVING_STATE" />
@@ -88,6 +93,29 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="camera|microphone" />
+
+        <!-- Schedule Alarm Receiver -->
+        <receiver
+            android:name=".core.schedule.ScheduleExecutor$ScheduleAlarmReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.autoai.sentrymode.ACTION_SCHEDULE_TRIGGER" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Boot Completed Receiver (恢复预约) -->
+        <receiver
+            android:name=".core.schedule.BootCompletedReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </receiver>
 
     </application>
 
