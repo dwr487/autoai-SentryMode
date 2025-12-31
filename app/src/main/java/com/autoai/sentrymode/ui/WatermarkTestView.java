@@ -101,8 +101,17 @@ public class WatermarkTestView extends GLSurfaceView {
         private int surfaceWidth;
         private int surfaceHeight;
 
+        // 背景色动画
+        private java.util.Random random;
+        private float baseColorR = 0.2f;
+        private float baseColorG = 0.2f;
+        private float baseColorB = 0.25f;
+        private long lastColorChangeTime = 0;
+        private static final long COLOR_CHANGE_INTERVAL = 3000; // 3秒变化一次
+
         public WatermarkTestRenderer(Context context) {
             this.context = context;
+            this.random = new java.util.Random();
 
             // 创建默认水印配置
             this.watermarkConfig = new WatermarkConfig.Builder()
@@ -177,14 +186,21 @@ public class WatermarkTestView extends GLSurfaceView {
         }
 
         /**
-         * 绘制背景 (模拟视频画面)
+         * 绘制背景 (模拟视频画面 - 随机颜色变化)
          */
         private void drawBackground() {
+            // 定期更新背景色 (模拟视频场景变化)
+            long currentTime = System.currentTimeMillis();
+            if (currentTime - lastColorChangeTime > COLOR_CHANGE_INTERVAL) {
+                updateBackgroundColor();
+                lastColorChangeTime = currentTime;
+            }
+
             // 使用程序
             android.opengl.GLES20.glUseProgram(bgProgram);
 
-            // 设置颜色 (深灰色)
-            android.opengl.GLES20.glUniform3f(bgColorHandle, 0.3f, 0.3f, 0.3f);
+            // 设置颜色 (带随机变化的深色系)
+            android.opengl.GLES20.glUniform3f(bgColorHandle, baseColorR, baseColorG, baseColorB);
 
             // 设置顶点坐标
             android.opengl.GLES20.glEnableVertexAttribArray(bgPositionHandle);
@@ -196,6 +212,20 @@ public class WatermarkTestView extends GLSurfaceView {
 
             // 清理
             android.opengl.GLES20.glDisableVertexAttribArray(bgPositionHandle);
+        }
+
+        /**
+         * 更新背景色 (模拟真实视频场景的颜色变化)
+         */
+        private void updateBackgroundColor() {
+            // 生成随机的深色系颜色 (0.1 - 0.4 范围,模拟夜间/车库等场景)
+            baseColorR = 0.1f + random.nextFloat() * 0.3f;  // R: 0.1-0.4
+            baseColorG = 0.1f + random.nextFloat() * 0.3f;  // G: 0.1-0.4
+            baseColorB = 0.15f + random.nextFloat() * 0.3f; // B: 0.15-0.45 (略微偏蓝,模拟夜间)
+
+            Logger.d(TAG, String.format(java.util.Locale.US,
+                    "Background color changed: R=%.2f G=%.2f B=%.2f",
+                    baseColorR, baseColorG, baseColorB));
         }
 
         /**

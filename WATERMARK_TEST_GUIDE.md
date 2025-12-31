@@ -83,7 +83,8 @@ adb shell am start -n com.autoai.sentrymode/.ui.MainActivity
 1. **启动应用**:查看水印测试视图,显示默认左上角水印
 2. **切换位置**:点击 RadioButton 切换水印位置 (Top Left/Right, Bottom Left/Right)
 3. **观察时间戳**:水印中的时间戳每帧更新
-4. **查看日志**:使用 `adb logcat | grep Watermark` 查看渲染日志
+4. **背景变化**:背景色每3秒随机变化,模拟真实视频场景 (夜间/车库等)
+5. **查看日志**:使用 `adb logcat | grep Watermark` 查看渲染日志和颜色变化
 
 ## 配置参数说明
 
@@ -230,3 +231,36 @@ public WatermarkTestView(Context context, AttributeSet attrs) {
 ---
 **创建时间**: 2025-12-31  
 **作者**: ICC Team
+
+## 随机背景功能说明
+
+### 背景色变化逻辑
+为了更真实地模拟视频场景,测试视图实现了随机背景色变化功能:
+
+```java
+// 颜色范围 (模拟夜间/车库等暗场景)
+R: 0.1 - 0.4  (10% - 40% 亮度)
+G: 0.1 - 0.4  (10% - 40% 亮度)
+B: 0.15 - 0.45 (15% - 45% 亮度,略微偏蓝)
+
+// 变化频率
+每3秒自动切换一次背景色
+```
+
+### 使用场景
+- **夜间停车**: 深蓝色调 (B通道较高)
+- **车库场景**: 深灰色调 (RGB接近)
+- **路边停车**: 深绿/灰色调混合
+
+### 查看日志
+```bash
+adb logcat | grep "Background color changed"
+# 输出示例:
+# Background color changed: R=0.23 G=0.18 B=0.31
+```
+
+### 技术实现
+- 使用 `java.util.Random` 生成随机颜色分量
+- 通过 `System.currentTimeMillis()` 控制变化频率
+- OpenGL Uniform变量实时更新颜色
+
