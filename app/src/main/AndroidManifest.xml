@@ -94,6 +94,15 @@
             android:label="哨兵模式预约设置"
             android:theme="@style/Theme.SentryMode" />
 
+        <!-- Warning Activity -->
+        <activity
+            android:name=".ui.WarningActivity"
+            android:exported="false"
+            android:label="哨兵警告"
+            android:theme="@style/Theme.SentryMode.FullScreen"
+            android:screenOrientation="landscape"
+            android:launchMode="singleTask" />
+
         <!-- Sentry Mode Service -->
         <service
             android:name=".core.service.SentryService"

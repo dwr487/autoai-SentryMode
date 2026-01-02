@@ -22,6 +22,8 @@ public class MainActivity extends AppCompatActivity {
     private SentryRepository sentryRepository;
     private TextView statusText;
     private Button btnSettings;
+    private Button btnTestWarningLow;
+    private Button btnTestWarningHigh;
     private Button btnStartLocal;
     private Button btnStartRemote;
     private Button btnStopLocal;
@@ -47,6 +49,8 @@ public class MainActivity extends AppCompatActivity {
     private void initViews() {
         statusText = findViewById(R.id.status_text);
         btnSettings = findViewById(R.id.btn_settings);
+        btnTestWarningLow = findViewById(R.id.btn_test_warning_low);
+        btnTestWarningHigh = findViewById(R.id.btn_test_warning_high);
         btnStartLocal = findViewById(R.id.btn_start_local);
         btnStartRemote = findViewById(R.id.btn_start_remote);
         btnStopLocal = findViewById(R.id.btn_stop_local);
@@ -61,13 +65,26 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupListeners() {
         // 设置按钮点击
-        btnSettings.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Logger.i(TAG, "Settings clicked");
-                Intent intent = new Intent(MainActivity.this, SettingsActivity.class);
-                startActivity(intent);
-            }
+        btnSettings.setOnClickListener(v -> {
+            Logger.i(TAG, "Settings clicked");
+            Intent intent = new Intent(MainActivity.this, SettingsActivity.class);
+            startActivity(intent);
+        });
+
+        // 低风险警示测试
+        btnTestWarningLow.setOnClickListener(v -> {
+            Logger.i(TAG, "Test low risk warning");
+            Intent intent = new Intent(MainActivity.this, WarningActivity.class);
+            intent.putExtra(WarningActivity.EXTRA_RISK_LEVEL, WarningActivity.RISK_LEVEL_LOW);
+            startActivity(intent);
+        });
+
+        // 高风险警报测试
+        btnTestWarningHigh.setOnClickListener(v -> {
+            Logger.i(TAG, "Test high risk warning");
+            Intent intent = new Intent(MainActivity.this, WarningActivity.class);
+            intent.putExtra(WarningActivity.EXTRA_RISK_LEVEL, WarningActivity.RISK_LEVEL_HIGH);
+            startActivity(intent);
         });
 
         btnStartLocal.setOnClickListener(new View.OnClickListener() {
