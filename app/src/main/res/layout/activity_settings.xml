@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#0D1117">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <!-- 标题栏 -->
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:id="@+id/title_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="哨兵模式预约开启"
+                android:textSize="20sp"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
+                android:layout_centerVertical="true" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switch_enable"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                app:thumbTint="#00D9B5"
+                app:trackTint="#2D333B" />
+
+        </RelativeLayout>
+
+        <!-- 开始时间 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="20dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="开始时间"
+                android:textSize="16sp"
+                android:textColor="#8B949E"
+                android:layout_marginBottom="8dp" />
+
+            <RelativeLayout
+                android:id="@+id/layout_start_time"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/setting_item_background"
+                android:padding="12dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <TextView
+                    android:id="@+id/text_start_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="下午 10:30"
+                    android:textSize="18sp"
+                    android:textColor="#FFFFFF"
+                    android:layout_centerVertical="true" />
+
+                <TextView
+                    android:id="@+id/text_start_time_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="设置入口"
+                    android:textSize="14sp"
+                    android:textColor="#00D9B5"
+                    android:layout_alignParentEnd="true"
+                    android:layout_centerVertical="true"
+                    android:layout_marginEnd="8dp" />
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@android:drawable/ic_menu_edit"
+                    android:layout_toStartOf="@id/text_start_time_label"
+                    android:layout_centerVertical="true"
+                    android:layout_marginEnd="4dp"
+                    app:tint="#FFB400" />
+
+            </RelativeLayout>
+
+        </LinearLayout>
+
+        <!-- 结束时间 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="20dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="结束时间"
+                android:textSize="16sp"
+                android:textColor="#8B949E"
+                android:layout_marginBottom="8dp" />
+
+            <RelativeLayout
+                android:id="@+id/layout_end_time"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/setting_item_background"
+                android:padding="12dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <TextView
+                    android:id="@+id/text_end_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="次日 上午 10:30"
+                    android:textSize="18sp"
+                    android:textColor="#00D9B5"
+                    android:layout_centerVertical="true" />
+
+                <TextView
+                    android:id="@+id/text_end_time_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="设置入口"
+                    android:textSize="14sp"
+                    android:textColor="#00D9B5"
+                    android:layout_alignParentEnd="true"
+                    android:layout_centerVertical="true"
+                    android:layout_marginEnd="8dp" />
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@android:drawable/ic_menu_edit"
+                    android:layout_toStartOf="@id/text_end_time_label"
+                    android:layout_centerVertical="true"
+                    android:layout_marginEnd="4dp"
+                    app:tint="#FFB400" />
+
+            </RelativeLayout>
+
+        </LinearLayout>
+
+        <!-- 循环设置 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="20dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="循环设置"
+                android:textSize="16sp"
+                android:textColor="#8B949E"
+                android:layout_marginBottom="8dp" />
+
+            <RadioGroup
+                android:id="@+id/radio_group_repeat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:background="@drawable/setting_item_background"
+                android:padding="8dp">
+
+                <RadioButton
+                    android:id="@+id/radio_once"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="单次"
+                    android:textSize="16sp"
+                    android:textColor="#FFFFFF"
+                    android:buttonTint="#00D9B5"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp" />
+
+                <RadioButton
+                    android:id="@+id/radio_daily"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="每天"
+                    android:textSize="16sp"
+                    android:textColor="#FFFFFF"
+                    android:buttonTint="#00D9B5"
+                    android:checked="true"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp" />
+
+            </RadioGroup>
+
+        </LinearLayout>
+
+        <!-- 底部保存按钮 -->
+        <Button
+            android:id="@+id/btn_save"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="保存设置"
+            android:textSize="18sp"
+            android:textColor="#FFFFFF"
+            android:background="@drawable/button_primary"
+            android:layout_marginTop="32dp"
+            android:enabled="true" />
+
+    </LinearLayout>
+
+</ScrollView>

@@ -87,6 +87,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Settings Activity -->
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false"
+            android:label="哨兵模式预约设置"
+            android:theme="@style/Theme.SentryMode" />
+
         <!-- Sentry Mode Service -->
         <service
             android:name=".core.service.SentryService"

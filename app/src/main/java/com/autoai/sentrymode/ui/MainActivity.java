@@ -1,5 +1,6 @@
 package com.autoai.sentrymode.ui;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
@@ -20,6 +21,7 @@ public class MainActivity extends AppCompatActivity {
 
     private SentryRepository sentryRepository;
     private TextView statusText;
+    private Button btnSettings;
     private Button btnStartLocal;
     private Button btnStartRemote;
     private Button btnStopLocal;
@@ -44,6 +46,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void initViews() {
         statusText = findViewById(R.id.status_text);
+        btnSettings = findViewById(R.id.btn_settings);
         btnStartLocal = findViewById(R.id.btn_start_local);
         btnStartRemote = findViewById(R.id.btn_start_remote);
         btnStopLocal = findViewById(R.id.btn_stop_local);
@@ -57,6 +60,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupListeners() {
+        // 设置按钮点击
+        btnSettings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Logger.i(TAG, "Settings clicked");
+                Intent intent = new Intent(MainActivity.this, SettingsActivity.class);
+                startActivity(intent);
+            }
+        });
+
         btnStartLocal.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
