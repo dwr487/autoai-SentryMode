@@ -78,7 +78,7 @@
 
         <!-- Main Activity -->
         <activity
-            android:name=".ui.MainActivity"
+            android:name=".ui.activity.MainActivity"
             android:exported="true"
             android:label="@string/app_name">
             <intent-filter>
@@ -89,19 +89,36 @@
 
         <!-- Settings Activity -->
         <activity
-            android:name=".ui.SettingsActivity"
+            android:name=".ui.activity.SettingsActivity"
             android:exported="false"
             android:label="哨兵模式预约设置"
             android:theme="@style/Theme.SentryMode" />
 
         <!-- Warning Activity -->
         <activity
-            android:name=".ui.WarningActivity"
+            android:name=".ui.activity.WarningActivity"
             android:exported="false"
             android:label="哨兵警告"
             android:theme="@style/Theme.SentryMode.FullScreen"
             android:screenOrientation="landscape"
             android:launchMode="singleTask" />
+
+        <!-- Video Grid Activity (GridView布局) -->
+        <activity
+            android:name=".ui.activity.VideoGridActivity"
+            android:exported="false"
+            android:label="视频列表"
+            android:theme="@style/Theme.SentryMode"
+            android:screenOrientation="landscape" />
+
+        <!-- Video Player Activity (全屏播放) -->
+        <activity
+            android:name=".ui.activity.VideoPlayerActivity"
+            android:exported="false"
+            android:label="视频播放"
+            android:theme="@style/Theme.SentryMode.FullScreen"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize" />
 
         <!-- Sentry Mode Service -->
         <service

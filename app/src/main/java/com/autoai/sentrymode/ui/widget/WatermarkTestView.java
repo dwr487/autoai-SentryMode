@@ -1,4 +1,4 @@
-package com.autoai.sentrymode.ui;
+package com.autoai.sentrymode.ui.widget;
 
 import android.content.Context;
 import android.graphics.Color;

@@ -28,14 +28,61 @@
         android:text="Status: Ready"
         android:textSize="16sp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="16dp" />
+        android:layout_marginBottom="8dp" />
 
-    <!-- 设置入口按钮 -->
+    <!-- 状态监控区域 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#1E1E1E"
+        android:padding="12dp"
+        android:layout_marginBottom="16dp">
+
+        <TextView
+            android:id="@+id/state_description_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="状态: 初始化中"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:id="@+id/video_count_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="视频数量: 0"
+            android:textSize="14sp"
+            android:textColor="#CCCCCC"
+            android:layout_marginBottom="4dp" />
+
+        <TextView
+            android:id="@+id/storage_used_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="已用存储: 0 B"
+            android:textSize="14sp"
+            android:textColor="#CCCCCC" />
+
+    </LinearLayout>
+
+    <!-- 功能入口按钮 -->
+    <Button
+        android:id="@+id/btn_video_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📹 视频列表"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp" />
+
     <Button
         android:id="@+id/btn_settings"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="⚙️ 哨兵模式预约设置"
+        android:text="⚙️ 预约设置"
         android:textSize="16sp"
         android:padding="12dp"
         android:layout_marginBottom="8dp" />
@@ -85,7 +132,7 @@
         android:minHeight="200dp"
         android:background="#000000">
 
-        <com.autoai.sentrymode.ui.WatermarkTestView
+        <com.autoai.sentrymode.ui.widget.WatermarkTestView
             android:id="@+id/watermark_test_view"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />

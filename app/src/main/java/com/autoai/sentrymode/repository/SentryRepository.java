@@ -7,6 +7,10 @@ import com.autoai.sentrymode.core.service.SentryService;
 import com.autoai.sentrymode.core.statemachine.SentryState;
 import com.autoai.sentrymode.utils.Logger;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 /**
  * 哨兵模式 Repository (Facade 模式)
  * <p>
@@ -33,9 +37,19 @@ public class SentryRepository {
     // TODO: 添加其他依赖
     // private final CloudAdapter cloudAdapter;
 
+    // 状态监听器
+    private StateObserver stateObserver;
+
     private SentryRepository(Context context) {
         this.context = context.getApplicationContext();
         // this.cloudAdapter = new CloudAdapter(context);
+    }
+
+    /**
+     * 状态观察者接口
+     */
+    public interface StateObserver {
+        void onStateChanged(SentryState newState);
     }
 
     public static SentryRepository getInstance(Context context) {
@@ -175,6 +189,114 @@ public class SentryRepository {
     public void startRemoteStream(String videoId) {
         Logger.i(TAG, "Start remote stream: " + videoId);
         // TODO: 调用 StreamController
+    }
+
+    // ========== MVVM 支持方法 ==========
+
+    /**
+     * 启动哨兵模式 (MVVM接口)
+     *
+     * @param isRemote 是否远程触发
+     * @return 是否成功
+     */
+    public boolean startSentryMode(boolean isRemote) {
+        try {
+            int source = isRemote ? SentryService.SOURCE_REMOTE : SentryService.SOURCE_LOCAL;
+            startSentryService(source, SentryService.CMD_START);
+            return true;
+        } catch (Exception e) {
+            Logger.e(TAG, "Failed to start sentry mode", e);
+            return false;
+        }
+    }
+
+    /**
+     * 停止哨兵模式 (MVVM接口)
+     *
+     * @param isRemote 是否远程触发
+     * @return 是否成功
+     */
+    public boolean stopSentryMode(boolean isRemote) {
+        try {
+            int source = isRemote ? SentryService.SOURCE_REMOTE : SentryService.SOURCE_LOCAL;
+            startSentryService(source, SentryService.CMD_STOP);
+            return true;
+        } catch (Exception e) {
+            Logger.e(TAG, "Failed to stop sentry mode", e);
+            return false;
+        }
+    }
+
+    /**
+     * 注册状态观察者
+     *
+     * @param observer 观察者
+     */
+    public void observeState(StateObserver observer) {
+        this.stateObserver = observer;
+        Logger.i(TAG, "State observer registered");
+        // TODO: 通过 AIDL 注册监听
+    }
+
+    /**
+     * 是否正在录制
+     *
+     * @return 录制状态
+     */
+    public boolean isRecording() {
+        // TODO: 通过 AIDL 查询 VideoManager 状态
+        SentryState state = getCurrentState();
+        return state == SentryState.ACTIVE;
+    }
+
+    /**
+     * 获取视频数量
+     *
+     * @return 视频数量
+     */
+    public int getVideoCount() {
+        // TODO: 通过 StorageManager 查询
+        Logger.d(TAG, "Get video count (TODO)");
+        return 0;
+    }
+
+    /**
+     * 获取已用存储空间 (字节)
+     *
+     * @return 存储空间
+     */
+    public long getStorageUsed() {
+        // TODO: 通过 StorageManager 查询
+        Logger.d(TAG, "Get storage used (TODO)");
+        return 0L;
+    }
+
+    /**
+     * 获取最近事件时间
+     *
+     * @return 格式化时间字符串 "MM-dd HH:mm"
+     */
+    public String getLastEventTime() {
+        // TODO: 从数据库或文件系统查询最新视频时间
+        Logger.d(TAG, "Get last event time (TODO)");
+        SimpleDateFormat sdf = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
+        return sdf.format(new Date());
+    }
+
+    /**
+     * 删除所有视频
+     *
+     * @return 是否成功
+     */
+    public boolean deleteAllVideos() {
+        try {
+            Logger.i(TAG, "Delete all videos");
+            // TODO: 调用 StorageManager.deleteAll()
+            return true;
+        } catch (Exception e) {
+            Logger.e(TAG, "Failed to delete videos", e);
+            return false;
+        }
     }
 
     // ========== 回调接口 ==========

@@ -1,4 +1,4 @@
-package com.autoai.sentrymode.ui;
+package com.autoai.sentrymode.ui.activity;
 
 import android.animation.Animator;
 import android.animation.AnimatorSet;

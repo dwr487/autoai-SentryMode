@@ -1,4 +1,4 @@
-package com.autoai.sentrymode.ui;
+package com.autoai.sentrymode.ui.activity;
 
 import android.app.TimePickerDialog;
 import android.content.Context;

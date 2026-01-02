@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 视频列表菜单 -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <!-- 全选/取消全选 -->
+    <item
+        android:id="@+id/action_select_all"
+        android:title="全选"
+        android:icon="@android:drawable/checkbox_on_background"
+        app:showAsAction="ifRoom"
+        android:visible="false" />
+
+    <!-- 删除 -->
+    <item
+        android:id="@+id/action_delete"
+        android:title="删除"
+        android:icon="@android:drawable/ic_menu_delete"
+        app:showAsAction="ifRoom"
+        android:visible="false" />
+
+    <!-- 取消选择 -->
+    <item
+        android:id="@+id/action_cancel"
+        android:title="取消"
+        android:icon="@android:drawable/ic_menu_close_clear_cancel"
+        app:showAsAction="ifRoom"
+        android:visible="false" />
+
+</menu>
