@@ -179,9 +179,8 @@ public class ScheduleExecutor {
          */
         private void startSentryMode(Context context, ScheduleConfig config) {
             Intent serviceIntent = new Intent(context, SentryService.class);
-            serviceIntent.putExtra(SentryService.EXTRA_COMMAND, SentryService.CMD_START);
-            serviceIntent.putExtra(SentryService.EXTRA_SOURCE, SentryService.SOURCE_REMOTE);
-            serviceIntent.putExtra("schedule_id", config.getId());
+            serviceIntent.putExtra(SentryService.EXTRA_COMMAND, SentryService.CMD_SCHEDULE);
+            serviceIntent.putExtra(SentryService.EXTRA_SCHEDULE_ID, config.getId());
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(serviceIntent);

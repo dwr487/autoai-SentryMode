@@ -43,9 +43,11 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
     // Intent Extra Keys
     public static final String EXTRA_COMMAND = "command";
     public static final String EXTRA_SOURCE = "source";
+    public static final String EXTRA_SCHEDULE_ID = "schedule_id";
 
     public static final int CMD_START = 1;
     public static final int CMD_STOP = 2;
+    public static final int CMD_SCHEDULE = 3;  // 预约触发命令
     public static final int SOURCE_LOCAL = 1;
     public static final int SOURCE_REMOTE = 2;
 
@@ -195,6 +197,12 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
 
                 case CMD_STOP:
                     stateMachine.handleEvent(new UserStopEvent(isRemote));
+                    break;
+
+                case CMD_SCHEDULE:
+                    String scheduleId = intent.getStringExtra(EXTRA_SCHEDULE_ID);
+                    Logger.i(TAG, "Schedule triggered: " + scheduleId);
+                    stateMachine.handleEvent(new ScheduleTriggeredEvent(scheduleId));
                     break;
 
                 default:

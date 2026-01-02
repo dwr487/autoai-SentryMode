@@ -146,6 +146,10 @@ public class SentryStateMachine {
                 if (event instanceof ArmedEvent || event instanceof UserStartEvent) {
                     // 锁车设防或用户手动开启 → 进入预开启状态
                     return SentryState.PRE_ARMED;
+                } else if (event instanceof ScheduleTriggeredEvent) {
+                    // 预约时间触发 → 直接激活（跳过预开启状态）
+                    Logger.i(TAG, "Schedule triggered, activating sentry mode");
+                    return SentryState.ACTIVE;
                 }
                 break;
 
