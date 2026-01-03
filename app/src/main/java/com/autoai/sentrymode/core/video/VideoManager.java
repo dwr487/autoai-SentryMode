@@ -4,6 +4,8 @@ import android.content.Context;
 import android.os.Handler;
 
 import com.autoai.sentrymode.core.storage.StorageManager;
+import com.autoai.sentrymode.core.video.spec.VideoSpecValidator;
+import com.autoai.sentrymode.core.video.spec.ValidationResult;
 import com.autoai.sentrymode.utils.Logger;
 
 /**
@@ -31,6 +33,7 @@ public class VideoManager {
     private final CameraController cameraController;
     private final RecordController recordController;
     private final StorageManager storageManager;
+    private final VideoSpecValidator specValidator;
 
     // 状态管理
     private volatile boolean isRecording = false;
@@ -72,6 +75,7 @@ public class VideoManager {
         this.cameraController = new CameraController(context, handler);
         this.storageManager = new StorageManager();
         this.recordController = new RecordController(context, handler, storageManager);
+        this.specValidator = new VideoSpecValidator();
 
         Logger.i(TAG, "VideoManager initialized");
     }
@@ -282,7 +286,7 @@ public class VideoManager {
             public void onCircularRecordingStarted() {
                 Logger.i(TAG, "VideoEncoder started");
 
-                // Step 2: 创建 Camera2 捕获会话
+                // Step 2: 获取编码器输入Surface
                 android.view.Surface surface = recordController.getInputSurface();
                 if (surface == null) {
                     Logger.e(TAG, "VideoEncoder input surface is null");
@@ -290,6 +294,27 @@ public class VideoManager {
                     return;
                 }
 
+                // Step 3: 校验Surface规格
+                Logger.i(TAG, "Validating surface spec...");
+                ValidationResult validationResult = specValidator.validate(surface);
+
+                if (!validationResult.isValid()) {
+                    // 规格校验失败,禁止录像
+                    String errorMsg = "视频规格校验失败: " + validationResult.getErrorMessage();
+                    Logger.e(TAG, errorMsg);
+                    recordController.stopCircularRecording();
+                    callback.onError(errorMsg);
+                    // TODO: 上报异常到TSP
+                    return;
+                }
+
+                // 规格校验通过,记录匹配的规格
+                Logger.i(TAG, "Surface spec validation passed: " +
+                    validationResult.getMatchedRequirement().getDescription() +
+                    " (actual: " + validationResult.getActualSpec() + ")");
+                Logger.i(TAG, "Encoder config: " + validationResult.getEncoderConfig());
+
+                // Step 4: 创建 Camera2 捕获会话
                 cameraController.createCaptureSession(surface, new CameraController.SessionCallback() {
                     @Override
                     public void onConfigured(android.hardware.camera2.CameraCaptureSession session) {
