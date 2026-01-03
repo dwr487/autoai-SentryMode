@@ -3,6 +3,7 @@ package com.autoai.sentrymode.core.service;
 import android.content.Context;
 import android.os.Handler;
 
+import com.autoai.sentrymode.core.alarm.AlarmCounterManager;
 import com.autoai.sentrymode.core.light.LightController;
 import com.autoai.sentrymode.core.power.PowerManager;
 import com.autoai.sentrymode.core.statemachine.*;
@@ -32,6 +33,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     private final Handler handler;
     private final PowerManager powerManager;
     private final LightController lightController;
+    private final AlarmCounterManager alarmCounter;
     private VideoManager videoManager;
     private VinProvider vinProvider;
 
@@ -49,6 +51,9 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         // 初始化 LightController
         this.lightController = new LightController(context, handler);
         this.lightController.init();
+
+        // 初始化 AlarmCounterManager
+        this.alarmCounter = new AlarmCounterManager(context);
 
         // VideoManager 需要在 VinProvider 可用后初始化
         // (VinProvider 依赖 Car 实例,需要等待 Car Service 连接)
@@ -125,7 +130,10 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     protected void handleEnterActive(SentryEvent triggerEvent) {
         Logger.i(TAG, "Enter ACTIVE state - activate sentry mode");
 
-        // 1. 条件检查
+        // 1. 重置报警统计 (新的哨兵周期)
+        alarmCounter.resetStatistics();
+
+        // 2. 条件检查
         if (!checkActiveConditions()) {
             Logger.w(TAG, "Active conditions not met, fail fast");
             triggerSystemFault(
@@ -135,13 +143,13 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
             return;
         }
 
-        // 2. 判断是远程还是本地触发
+        // 3. 判断是远程还是本地触发
         boolean isRemote = triggerEvent instanceof UserStartEvent &&
                 ((UserStartEvent) triggerEvent).isRemote();
 
         Logger.i(TAG, "Activation source: " + (isRemote ? "Remote" : "Local"));
 
-        // 3. 执行激活流程
+        // 4. 执行激活流程
         if (isRemote) {
             executeRemoteActivation();
         } else {
@@ -345,14 +353,68 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
             return;
         }
 
-        // 根据风险等级触发灯光报警
-        RiskDetectedEvent.RiskLevel level = event.getLevel();
-        lightController.triggerWarning(level);
+        // 将RiskLevel映射到AlarmLevel
+        RiskDetectedEvent.RiskLevel riskLevel = event.getLevel();
+        AlarmCounterManager.AlarmLevel alarmLevel = mapRiskLevelToAlarmLevel(riskLevel);
+
+        // 处理报警计数 (应用15秒防抖规则)
+        AlarmCounterManager.AlarmAction action = alarmCounter.processAlarm(alarmLevel);
+        Logger.i(TAG, "Alarm action: " + action + " for level: " + alarmLevel);
+
+        // 根据动作执行相应操作
+        switch (action) {
+            case NEW_ALARM:
+                // 新报警: 触发灯光 + 开始新视频
+                lightController.triggerWarning(riskLevel);
+                // TODO: 开始新视频录制
+                break;
+
+            case UPGRADE_AND_COUNT:
+                // 升级报警: 触发灯光 (从Lv1升级到Lv2)
+                lightController.triggerWarning(riskLevel);
+                // TODO: 标记视频等级升级
+                break;
+
+            case EXTEND_VIDEO:
+                // 延长视频: 不触发新灯光,仅延长当前视频
+                // TODO: 延长当前视频片段
+                Logger.d(TAG, "Extend current video segment");
+                break;
+
+            case IGNORE:
+                // 忽略: 不做任何操作
+                Logger.d(TAG, "Ignore alarm (debounced)");
+                break;
+        }
 
         // TODO: 标记视频片段
         // TODO: 上报云端
-        // TODO: 更新统计数据
+        // TODO: 更新UI统计数据
 
-        Logger.i(TAG, "Risk event handled: " + level);
+        Logger.i(TAG, "Risk event handled: action=" + action +
+                ", statistics=" + alarmCounter.getStatistics());
+    }
+
+    /**
+     * 将RiskLevel映射到AlarmLevel
+     */
+    private AlarmCounterManager.AlarmLevel mapRiskLevelToAlarmLevel(
+            RiskDetectedEvent.RiskLevel riskLevel) {
+        switch (riskLevel) {
+            case LOW:
+                return AlarmCounterManager.AlarmLevel.LEVEL_1;
+            case HIGH:
+                return AlarmCounterManager.AlarmLevel.LEVEL_2;
+            default:
+                return AlarmCounterManager.AlarmLevel.NONE;
+        }
+    }
+
+    /**
+     * 获取报警统计 (供外部查询)
+     */
+    public com.autoai.sentrymode.core.alarm.AlarmStatistics getAlarmStatistics() {
+        return alarmCounter.getStatistics();
     }
 }
+
