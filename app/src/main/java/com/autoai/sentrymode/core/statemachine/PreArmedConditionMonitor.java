@@ -3,6 +3,7 @@ package com.autoai.sentrymode.core.statemachine;
 import android.os.Handler;
 
 import com.autoai.sentrymode.core.carsignal.CarSignalManager;
+import com.autoai.sentrymode.core.power.PowerManager;
 import com.autoai.sentrymode.core.statemachine.events.SystemFaultEvent;
 import com.autoai.sentrymode.utils.Logger;
 
@@ -27,43 +28,23 @@ public class PreArmedConditionMonitor {
     private static final String TAG = "PreArmedConditionMonitor";
     private static final long CHECK_INTERVAL_MS = 5000; // 5秒
 
-    // SOC 阈值
-    private static final float SOC_THRESHOLD_PURE_ELECTRIC = 20.0f;  // 纯电: 20%
-    private static final float SOC_THRESHOLD_EXTENDED_RANGE = 25.0f; // 增程: 25%
-
     private final Handler handler;
     private final SentryStateMachine stateMachine;
     private final CarSignalManager carSignalManager;
+    private final PowerManager powerManager;
 
     private volatile boolean isMonitoring = false;
-    private VehicleType vehicleType = VehicleType.PURE_ELECTRIC; // 默认纯电
-
-    /**
-     * 车辆类型枚举
-     */
-    public enum VehicleType {
-        PURE_ELECTRIC,    // 纯电
-        EXTENDED_RANGE    // 增程
-    }
 
     public PreArmedConditionMonitor(
             Handler handler,
             SentryStateMachine stateMachine,
-            CarSignalManager carSignalManager
+            CarSignalManager carSignalManager,
+            PowerManager powerManager
     ) {
         this.handler = handler;
         this.stateMachine = stateMachine;
         this.carSignalManager = carSignalManager;
-    }
-
-    /**
-     * 设置车辆类型
-     *
-     * @param vehicleType 车辆类型
-     */
-    public void setVehicleType(VehicleType vehicleType) {
-        this.vehicleType = vehicleType;
-        Logger.i(TAG, "Vehicle type set to: " + vehicleType);
+        this.powerManager = powerManager;
     }
 
     /**
@@ -142,15 +123,14 @@ public class PreArmedConditionMonitor {
      * @return 检查结果
      */
     private ConditionCheckResult checkConditions() {
-        // 1. 电量检查
+        // 1. 电量检查 (使用 PowerManager 的阈值管理)
         float soc = carSignalManager.getCurrentSoc();
-        float threshold = (vehicleType == VehicleType.PURE_ELECTRIC)
-                ? SOC_THRESHOLD_PURE_ELECTRIC
-                : SOC_THRESHOLD_EXTENDED_RANGE;
 
-        if (soc < threshold) {
+        if (!powerManager.isBatteryLevelSufficient(soc)) {
+            int threshold = powerManager.getStartThreshold();
             return ConditionCheckResult.failed(
-                    String.format("电量不足: %.1f%% (要求≥%.0f%%)", soc, threshold)
+                    String.format("电量不足: %.1f%% (要求≥%d%%, 车型: %s)",
+                            soc, threshold, powerManager.getVehicleType())
             );
         }
 
