@@ -11,6 +11,7 @@ import com.autoai.sentrymode.core.statemachine.SentryState;
  * - 视频数量
  * - 存储使用量
  * - 最近事件时间
+ * - 预开启倒计时
  * <p>
  * 不可变数据类,保证状态一致性
  *
@@ -44,26 +45,36 @@ public class SentryUiState {
     public final String lastEventTime;
 
     /**
+     * 预开启剩余秒数 (仅在 PRE_ARMED 状态有效)
+     * <p>
+     * 60 → 0,每秒递减
+     */
+    public final long preArmedCountdown;
+
+    /**
      * 构造函数
      *
-     * @param state         当前状态
-     * @param isRecording   是否录制中
-     * @param videoCount    视频数量
-     * @param storageUsed   已用存储 (字节)
-     * @param lastEventTime 最近事件时间
+     * @param state              当前状态
+     * @param isRecording        是否录制中
+     * @param videoCount         视频数量
+     * @param storageUsed        已用存储 (字节)
+     * @param lastEventTime      最近事件时间
+     * @param preArmedCountdown  预开启倒计时 (秒)
      */
     public SentryUiState(
             SentryState state,
             boolean isRecording,
             int videoCount,
             long storageUsed,
-            String lastEventTime
+            String lastEventTime,
+            long preArmedCountdown
     ) {
         this.state = state;
         this.isRecording = isRecording;
         this.videoCount = videoCount;
         this.storageUsed = storageUsed;
         this.lastEventTime = lastEventTime;
+        this.preArmedCountdown = preArmedCountdown;
     }
 
     /**
@@ -75,7 +86,8 @@ public class SentryUiState {
                 false,
                 0,
                 0L,
-                ""
+                "",
+                0L
         );
     }
 
@@ -116,6 +128,27 @@ public class SentryUiState {
         }
     }
 
+    /**
+     * 是否处于预开启状态
+     */
+    public boolean isPreArmed() {
+        return state == SentryState.PRE_ARMED;
+    }
+
+    /**
+     * 获取倒计时文本
+     * <p>
+     * 仅在 PRE_ARMED 状态下有效
+     *
+     * @return 例如: "哨兵模式将在 45 秒后激活"
+     */
+    public String getCountdownText() {
+        if (isPreArmed() && preArmedCountdown > 0) {
+            return "哨兵模式将在 " + preArmedCountdown + " 秒后激活";
+        }
+        return "";
+    }
+
     @Override
     public String toString() {
         return "SentryUiState{" +
@@ -124,6 +157,7 @@ public class SentryUiState {
                 ", videoCount=" + videoCount +
                 ", storageUsed=" + storageUsed +
                 ", lastEventTime='" + lastEventTime + '\'' +
+                ", preArmedCountdown=" + preArmedCountdown +
                 '}';
     }
 }
