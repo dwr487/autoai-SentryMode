@@ -4,8 +4,11 @@ import android.content.Context;
 import android.os.Handler;
 
 import com.autoai.sentrymode.core.storage.StorageManager;
+import com.autoai.sentrymode.core.vehicle.VinProvider;
+import com.autoai.sentrymode.core.vehicle.VinUnavailableException;
 import com.autoai.sentrymode.core.video.spec.VideoSpecValidator;
 import com.autoai.sentrymode.core.video.spec.ValidationResult;
+import com.autoai.sentrymode.core.video.watermark.WatermarkConfig;
 import com.autoai.sentrymode.utils.Logger;
 
 /**
@@ -34,10 +37,13 @@ public class VideoManager {
     private final RecordController recordController;
     private final StorageManager storageManager;
     private final VideoSpecValidator specValidator;
+    private final VinProvider vinProvider;
 
     // 状态管理
     private volatile boolean isRecording = false;
     private volatile boolean isWriting = false;
+    private volatile boolean isInitialized = false;
+    private WatermarkConfig watermarkConfig;
 
     /**
      * 视频回调接口
@@ -66,18 +72,73 @@ public class VideoManager {
     /**
      * 构造函数
      *
-     * @param context 上下文
-     * @param handler 工作线程 Handler
+     * @param context     上下文
+     * @param handler     工作线程 Handler
+     * @param vinProvider VIN码提供器
      */
-    public VideoManager(Context context, Handler handler) {
+    public VideoManager(Context context, Handler handler, VinProvider vinProvider) {
         this.context = context;
         this.handler = handler;
+        this.vinProvider = vinProvider;
         this.cameraController = new CameraController(context, handler);
         this.storageManager = new StorageManager();
         this.recordController = new RecordController(context, handler, storageManager);
         this.specValidator = new VideoSpecValidator();
 
         Logger.i(TAG, "VideoManager initialized");
+    }
+
+    /**
+     * 初始化VideoManager
+     * <p>
+     * 执行流程:
+     * 1. 获取VIN码 (强制要求)
+     * 2. 配置水印 (VIN码 + 时间戳)
+     * 3. 初始化水印渲染器
+     * <p>
+     * 异常处理:
+     * - VIN码获取失败 → 抛出异常,禁止哨兵模式开启
+     *
+     * @throws VinUnavailableException VIN码获取失败
+     */
+    public void initialize() throws VinUnavailableException {
+        Logger.i(TAG, "Initialize VideoManager with VIN validation...");
+
+        try {
+            // Step 1: 获取VIN码 (强制要求,合规性检查)
+            String vin = vinProvider.getVinCode();
+            Logger.i(TAG, "VIN码获取成功,长度: " + vin.length());
+
+            // Step 2: 配置水印
+            watermarkConfig = new WatermarkConfig.Builder()
+                .vin(vin)                                    // 强制设置VIN码
+                .showTimestamp(true)                          // 显示时间戳
+                .showVin(true)                                // 显示VIN码
+                .position(WatermarkConfig.Position.TOP_LEFT)  // 左上角
+                .textSize(24)                                 // 字体大小
+                .build();
+
+            Logger.i(TAG, "水印配置成功: " + watermarkConfig);
+
+            // Step 3: TODO 初始化水印渲染器 (当WatermarkRenderer实现后集成)
+            // watermarkRenderer.setConfig(watermarkConfig);
+
+            isInitialized = true;
+            Logger.i(TAG, "VideoManager initialization completed");
+
+        } catch (VinUnavailableException e) {
+            // VIN码获取失败 → 禁止哨兵模式开启
+            Logger.e(TAG, "VIN码获取失败,VideoManager初始化失败: " + e.getMessage(), e);
+            throw e;
+        } catch (Exception e) {
+            // 其他异常 (水印配置异常等)
+            Logger.e(TAG, "VideoManager初始化失败: " + e.getMessage(), e);
+            throw new VinUnavailableException(
+                VinUnavailableException.Type.UNKNOWN,
+                "VideoManager初始化失败: " + e.getMessage(),
+                e
+            );
+        }
     }
 
     /**

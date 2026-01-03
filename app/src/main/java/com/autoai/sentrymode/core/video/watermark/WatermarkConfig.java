@@ -145,10 +145,19 @@ public class WatermarkConfig {
         }
 
         /**
-         * 设置VIN码
+         * 设置VIN码 (强制要求)
+         * <p>
+         * VIN码为哨兵模式强制要求项,不能为空
+         *
+         * @param vin VIN码 (17位标准格式)
+         * @return Builder实例
+         * @throws IllegalArgumentException VIN码为null或空
          */
         public Builder vin(String vin) {
-            config.vin = vin;
+            if (vin == null || vin.trim().isEmpty()) {
+                throw new IllegalArgumentException("VIN码不能为空");
+            }
+            config.vin = vin.trim();
             return this;
         }
 
@@ -218,8 +227,21 @@ public class WatermarkConfig {
 
         /**
          * 构建配置
+         * <p>
+         * 强制校验:
+         * - VIN码必须已设置且非空 (哨兵模式合规性要求)
+         *
+         * @return WatermarkConfig实例
+         * @throws IllegalStateException VIN码未设置或为空
          */
         public WatermarkConfig build() {
+            // 强制检查VIN码 (合规性要求)
+            if (config.vin == null || config.vin.trim().isEmpty()) {
+                throw new IllegalStateException(
+                    "必须设置VIN码 (哨兵模式合规性要求,请使用vin()方法设置)"
+                );
+            }
+
             return config;
         }
     }
