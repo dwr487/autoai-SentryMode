@@ -5,6 +5,7 @@ import android.os.Handler;
 
 import com.autoai.sentrymode.core.alarm.AlarmCounterManager;
 import com.autoai.sentrymode.core.carsignal.CarSignalManager;
+import com.autoai.sentrymode.core.config.Config;
 import com.autoai.sentrymode.core.light.LightController;
 import com.autoai.sentrymode.core.power.PowerManager;
 import com.autoai.sentrymode.core.statemachine.*;
@@ -200,16 +201,102 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     protected void handleEnterPaused() {
         Logger.i(TAG, "Enter PAUSED state - pause sentry mode");
 
-        // 1. 停止录像和算法
-        if (videoManager != null) {
-            videoManager.stopRecording();
-        }
-        // TODO: algoController.stop();
+        if (Config.PAUSED_POWER_SAVING_MODE) {
+            // 策略2: 断开高压,完全停止 (省电但恢复慢)
+            Logger.i(TAG, "Using power saving mode (disconnect HV)");
 
-        // 2. 启动 15 分钟超时定时器
+            // 停止录像并释放资源
+            if (videoManager != null) {
+                videoManager.stopRecording();
+            }
+            // TODO: algoController.stop();
+
+            // 断开高压
+            powerManager.requestHvOff();
+        } else {
+            // 策略1: 保持高压,仅暂停录制 (推荐 - 快速恢复)
+            Logger.i(TAG, "Using fast resume mode (keep HV connected)");
+
+            // 停止录像但保持资源 (Camera/Encoder 保持初始化状态)
+            if (videoManager != null) {
+                videoManager.stopRecording();
+                // Note: pauseRecording() 需要在 VideoManager 中实现,
+                // 目前使用 stopRecording(),恢复时可能需要重新初始化
+            }
+
+            // TODO: algorithmController.setSilentMode(true);
+            // SDK保持运行但不触发报警
+
+            // 高压保持连接 (不调用 powerManager.requestHvOff())
+            Logger.d(TAG, "HV kept connected for fast resume");
+        }
+
+        // 启动 15 分钟超时定时器
         startPauseTimer();
 
-        Logger.i(TAG, "PAUSED timer started");
+        Logger.i(TAG, "PAUSED timer started (power saving: " + Config.PAUSED_POWER_SAVING_MODE + ")");
+    }
+
+    @Override
+    protected void handleExitPaused(SentryState toState) {
+        Logger.i(TAG, "Exit PAUSED state → " + toState.name());
+
+        if (toState == SentryState.ACTIVE) {
+            // 恢复到激活状态
+            Logger.i(TAG, "Resume sentry mode from PAUSED");
+
+            if (Config.PAUSED_POWER_SAVING_MODE) {
+                // 省电模式: 需要重新上高压和初始化 (慢)
+                Logger.w(TAG, "Power saving mode: need to reconnect HV (slow resume)");
+                // 上高压的逻辑在 handleEnterActive() 中会执行
+            } else {
+                // 快速恢复模式: 高压已连接,直接恢复录制 (快)
+                Logger.i(TAG, "Fast resume mode: HV already connected");
+
+                // 恢复录像
+                if (videoManager != null) {
+                    videoManager.startRecording(new VideoManager.VideoCallback() {
+                        @Override
+                        public void onReady() {
+                            Logger.i(TAG, "Video recording resumed");
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            Logger.e(TAG, "Video resume error: " + error);
+                            triggerSystemFault(
+                                    SystemFaultEvent.FaultType.SYSTEM_ERROR,
+                                    "Video resume error: " + error
+                            );
+                        }
+
+                        @Override
+                        public void onFileGenerated(String filePath) {
+                            Logger.i(TAG, "Video file generated: " + filePath);
+                        }
+                    });
+                }
+
+                // TODO: algorithmController.setSilentMode(false);
+                // 恢复算法报警
+            }
+        } else if (toState == SentryState.INACTIVE) {
+            // 完全退出
+            Logger.i(TAG, "Exit sentry mode from PAUSED");
+
+            // 停止所有资源
+            if (videoManager != null) {
+                videoManager.stopRecording();
+            }
+            // TODO: algoController.stop();
+
+            // 断开高压 (如果还未断开)
+            if (!Config.PAUSED_POWER_SAVING_MODE) {
+                powerManager.requestHvOff();
+            }
+        }
+
+        Logger.i(TAG, "PAUSED exit completed");
     }
 
     @Override

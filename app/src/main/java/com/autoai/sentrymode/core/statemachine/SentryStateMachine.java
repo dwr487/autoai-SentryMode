@@ -224,8 +224,8 @@ public class SentryStateMachine {
     private void transitionTo(SentryState targetState, SentryEvent triggerEvent) {
         SentryState previousState = currentState;
 
-        // 1. 退出旧状态
-        exitState(previousState);
+        // 1. 退出旧状态 (传递目标状态用于策略选择)
+        exitState(previousState, targetState);
 
         // 2. 更新状态
         currentState = targetState;
@@ -236,11 +236,14 @@ public class SentryStateMachine {
 
     /**
      * 退出状态时的清理工作
+     *
+     * @param state 当前状态
+     * @param toState 目标状态
      */
-    private void exitState(SentryState state) {
-        Logger.d(TAG, "Exit state: " + state.name());
+    private void exitState(SentryState state, SentryState toState) {
+        Logger.d(TAG, "Exit state: " + state.name() + " → " + toState.name());
         if (sideEffectExecutor != null) {
-            sideEffectExecutor.onExitState(state);
+            sideEffectExecutor.onExitState(state, toState);
         }
     }
 

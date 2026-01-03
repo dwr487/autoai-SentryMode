@@ -102,9 +102,10 @@ public abstract class SideEffectExecutor {
      * 退出状态时的副作用
      *
      * @param state 当前状态
+     * @param toState 目标状态 (用于 PAUSED 退出时的策略选择)
      */
-    public final void onExitState(SentryState state) {
-        Logger.i(TAG, "Exit state: " + state.name());
+    public final void onExitState(SentryState state, SentryState toState) {
+        Logger.i(TAG, "Exit state: " + state.name() + " → " + toState.name());
 
         switch (state) {
             case PRE_ARMED:
@@ -117,6 +118,7 @@ public abstract class SideEffectExecutor {
 
             case PAUSED:
                 cancelPauseTimer();
+                handleExitPaused(toState);
                 break;
         }
     }
@@ -154,6 +156,13 @@ public abstract class SideEffectExecutor {
      * 退出激活状态处理 (停止录像、下高压)
      */
     protected abstract void handleExitActive();
+
+    /**
+     * 退出暂停状态处理 (根据目标状态选择恢复或退出策略)
+     *
+     * @param toState 目标状态 (ACTIVE=恢复, INACTIVE=退出)
+     */
+    protected abstract void handleExitPaused(SentryState toState);
 
     // ========== 定时器管理 ==========
 
