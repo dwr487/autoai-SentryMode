@@ -19,14 +19,14 @@ import java.util.Objects;
 public class ScheduleConfig {
 
     /**
-     * 重复模式
+     * 重复模式 (对应CAN信号值)
      */
     public enum RepeatMode {
-        ONCE("单次", 0),
-        DAILY("每天", 1),
-        WEEKLY("每周", 2),
-        WORKDAY("工作日", 3),
-        WEEKEND("周末", 4);
+        ONCE("单次", 0x2),      // 单次执行
+        DAILY("每天", 0x1),     // 每天重复
+        WEEKLY("每周", 0x3),    // 每周重复
+        WORKDAY("工作日", 0x4), // 工作日重复
+        WEEKEND("周末", 0x5);   // 周末重复
 
         private final String displayName;
         private final int value;
@@ -290,7 +290,34 @@ public class ScheduleConfig {
             return this;
         }
 
+        /**
+         * 设置开始时间 (带时间范围校验)
+         * <p>
+         * 校验规则:
+         * 1. 不可选择过去时间
+         * 2. 预约时间最多到明天23:59
+         */
         public Builder startTime(long startTime) {
+            long now = System.currentTimeMillis();
+
+            // 校验1: 不可选择过去时间
+            if (startTime < now) {
+                throw new IllegalArgumentException("不可选择过去时间");
+            }
+
+            // 校验2: 不可超过明天23:59
+            Calendar maxTimeCal = Calendar.getInstance();
+            maxTimeCal.add(Calendar.DAY_OF_YEAR, 1);
+            maxTimeCal.set(Calendar.HOUR_OF_DAY, 23);
+            maxTimeCal.set(Calendar.MINUTE, 59);
+            maxTimeCal.set(Calendar.SECOND, 59);
+            maxTimeCal.set(Calendar.MILLISECOND, 999);
+            long maxTime = maxTimeCal.getTimeInMillis();
+
+            if (startTime > maxTime) {
+                throw new IllegalArgumentException("预约时间最多到明天23:59");
+            }
+
             this.startTime = startTime;
             return this;
         }
