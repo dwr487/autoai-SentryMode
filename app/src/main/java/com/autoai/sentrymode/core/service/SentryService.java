@@ -16,7 +16,9 @@ import com.autoai.sentrymode.SentryApplication;
 import com.autoai.sentrymode.core.carsignal.CarSignalManager;
 import com.autoai.sentrymode.core.statemachine.*;
 import com.autoai.sentrymode.core.statemachine.events.*;
+import com.autoai.sentrymode.core.vehicle.VinProvider;
 import com.autoai.sentrymode.utils.Logger;
+import android.car.Car;
 
 /**
  * ICC 哨兵模式主控 Service
@@ -61,7 +63,8 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
     private Handler workerHandler;
 
     // 子模块
-    private com.autoai.sentrymode.core.carsignal.CarSignalManager carSignalManager;
+    private CarSignalManager carSignalManager;
+    private VinProvider vinProvider;
     // private VideoManager videoManager;  // TODO: 阶段 5
     // private PowerManager powerManager;  // TODO: 阶段 3
 

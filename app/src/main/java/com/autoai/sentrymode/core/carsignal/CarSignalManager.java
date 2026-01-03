@@ -10,6 +10,7 @@ import android.os.Handler;
 import com.autoai.sentrymode.core.service.SentryService;
 import com.autoai.sentrymode.core.statemachine.events.ArmedEvent;
 import com.autoai.sentrymode.core.statemachine.events.DisarmedEvent;
+import com.autoai.sentrymode.core.statemachine.events.GearChangedEvent;
 import com.autoai.sentrymode.core.statemachine.events.SystemFaultEvent;
 import com.autoai.sentrymode.utils.Logger;
 
@@ -36,6 +37,7 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     // 信号 Key 定义 (用于去抖)
     private static final String SIGNAL_DOOR_LOCK = "door_lock";
     private static final String SIGNAL_SOC = "soc";
+    private static final String SIGNAL_GEAR = "gear_changed";
 
     // 阈值常量
     private static final float SOC_LOW_THRESHOLD = 20.0f;  // 低电量阈值 20%
@@ -64,7 +66,7 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     // 当前信号缓存 (用于状态判断)
     private volatile boolean isIgnitionOn = false;
     private volatile float currentSoc = 100.0f;
-    private volatile boolean isPGear = false;
+    private volatile int currentGear = GEAR_PARK;
     private volatile boolean isDoorLocked = false;
 
     public CarSignalManager(Context context, SentryService sentryService, Handler handler) {
@@ -164,8 +166,8 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
                 CarPropertyValue<Integer> gearValue = carPropertyManager.getProperty(
                         VehiclePropertyIds.GEAR_SELECTION, 0);
                 if (gearValue != null && gearValue.getValue() != null) {
-                    isPGear = (gearValue.getValue() == GEAR_PARK);
-                    Logger.i(TAG, "Initial gear: P=" + isPGear);
+                    currentGear = gearValue.getValue();
+                    Logger.i(TAG, "Initial gear: " + GearChangedEvent.gearToString(currentGear));
                 }
             }
 
@@ -346,11 +348,12 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
         }
 
         int gear = (Integer) value.getValue();
-        boolean newIsPGear = (gear == GEAR_PARK);
+        int previousGear = currentGear;
 
-        Logger.d(TAG, "Gear changed: " + gear + " (P=" + newIsPGear + ")");
+        Logger.i(TAG, "Gear changed: " + GearChangedEvent.gearToString(previousGear) +
+                " → " + GearChangedEvent.gearToString(gear));
 
-        onGearChanged(newIsPGear);
+        onGearChanged(gear, previousGear);
     }
 
     /**
@@ -434,13 +437,30 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     }
 
     /**
-     * P档状态变化处理
+     * 档位变化处理
+     * <p>
+     * 当检测到非P档时,触发 GearChangedEvent 通知状态机立即退出哨兵模式
+     * (这是安全性要求: 运行期间不得在行驶档位下继续录像)
      *
-     * @param inPGear true=P档, false=非P档
+     * @param gear         当前档位
+     * @param previousGear 之前档位
      */
-    private void onGearChanged(boolean inPGear) {
-        isPGear = inPGear;
-        // P档状态用于条件检查,暂不触发事件
+    private void onGearChanged(int gear, int previousGear) {
+        currentGear = gear;
+
+        // 非P档时触发事件 (运行期间退出哨兵模式的关键安全机制)
+        if (gear != GEAR_PARK) {
+            Logger.w(TAG, "检测到非P档: " + GearChangedEvent.gearToString(gear) +
+                    " (哨兵模式需要立即退出)");
+
+            // 使用去抖器,避免档位抖动导致频繁触发
+            debouncer.debounce(SIGNAL_GEAR, () -> {
+                Logger.i(TAG, "Dispatching GearChangedEvent (非P档退出)");
+                sentryService.dispatchEvent(new GearChangedEvent(gear, previousGear));
+            });
+        } else {
+            Logger.d(TAG, "档位恢复P档: " + GearChangedEvent.gearToString(gear));
+        }
     }
 
     // ========== 公共接口 (供 ConditionChecker 调用) ==========
@@ -463,7 +483,14 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
      * 是否处于 P 档
      */
     public boolean isPGear() {
-        return isPGear;
+        return currentGear == GEAR_PARK;
+    }
+
+    /**
+     * 获取当前档位
+     */
+    public int getCurrentGear() {
+        return currentGear;
     }
 
     /**
@@ -501,10 +528,14 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
     }
 
     /**
-     * 手动设置档位 (用于测试)
+     * 手动注入档位变化信号 (用于测试)
+     *
+     * @param gear 目标档位
      */
-    public void mockGearChange(boolean isPGear) {
-        Logger.w(TAG, "[MOCK] Set gear to P=" + isPGear);
-        onGearChanged(isPGear);
+    public void mockGearChange(int gear) {
+        Logger.w(TAG, "[MOCK] Inject Gear Change: " + GearChangedEvent.gearToString(currentGear) +
+                " → " + GearChangedEvent.gearToString(gear));
+        int previousGear = currentGear;
+        onGearChanged(gear, previousGear);
     }
 }

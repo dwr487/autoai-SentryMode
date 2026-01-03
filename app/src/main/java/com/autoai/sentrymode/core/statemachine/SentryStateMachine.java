@@ -134,6 +134,22 @@ public class SentryStateMachine {
             return SentryState.INACTIVE;
         }
 
+        // GearChangedEvent 在 PRE_ARMED/ACTIVE/PAUSED 状态下,非P档时强制退出
+        // (安全要求: 哨兵模式只能在驻车状态下运行)
+        if (event instanceof GearChangedEvent) {
+            GearChangedEvent gearEvent = (GearChangedEvent) event;
+            if (!gearEvent.isInParkGear()) {
+                // 仅在运行相关状态下处理非P档事件
+                if (current == SentryState.PRE_ARMED ||
+                    current == SentryState.ACTIVE ||
+                    current == SentryState.PAUSED) {
+                    Logger.w(TAG, "Non-P gear detected in " + current +
+                            " (gear=" + gearEvent.getGearDescription() + "), force exit");
+                    return SentryState.INACTIVE;
+                }
+            }
+        }
+
         // ===== 正常状态流转 =====
         switch (current) {
             case INIT:

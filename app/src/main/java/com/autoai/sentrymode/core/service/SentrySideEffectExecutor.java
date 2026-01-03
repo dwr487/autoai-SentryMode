@@ -6,6 +6,7 @@ import android.os.Handler;
 import com.autoai.sentrymode.core.power.PowerManager;
 import com.autoai.sentrymode.core.statemachine.*;
 import com.autoai.sentrymode.core.statemachine.events.*;
+import com.autoai.sentrymode.core.vehicle.VinProvider;
 import com.autoai.sentrymode.core.video.VideoManager;
 import com.autoai.sentrymode.utils.Logger;
 
@@ -28,7 +29,8 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
 
     private final Context context;
     private final PowerManager powerManager;
-    private final VideoManager videoManager;
+    private VideoManager videoManager;
+    private VinProvider vinProvider;
 
     // TODO: 注入其他依赖模块
     // private final AlgoController algoController;
@@ -40,11 +42,27 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         // 初始化 PowerManager
         this.powerManager = new PowerManager(context, handler);
 
-        // 初始化 VideoManager
-        this.videoManager = new VideoManager(context, handler);
+        // VideoManager 需要在 VinProvider 可用后初始化
+        // (VinProvider 依赖 Car 实例,需要等待 Car Service 连接)
+        this.videoManager = null;
+        this.vinProvider = null;
 
         // TODO: 初始化其他依赖
         // this.algoController = new AlgoController(context);
+    }
+
+    /**
+     * 设置 VinProvider 并初始化 VideoManager
+     * <p>
+     * 必须在 Car Service 就绪后调用
+     *
+     * @param vinProvider VIN码提供器
+     */
+    public void setVinProvider(VinProvider vinProvider, Handler handler) {
+        this.vinProvider = vinProvider;
+        // 初始化 VideoManager
+        this.videoManager = new VideoManager(context, handler, vinProvider);
+        Logger.i(TAG, "VideoManager initialized with VinProvider");
     }
 
     // ========== 状态进入处理 ==========
@@ -63,7 +81,9 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         cancelAllTimers();
 
         // 停止所有模块
-        videoManager.stopRecording();
+        if (videoManager != null) {
+            videoManager.stopRecording();
+        }
         // TODO: algoController.stop();
         powerManager.requestHvOff();
 
@@ -123,7 +143,9 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         Logger.i(TAG, "Enter PAUSED state - pause sentry mode");
 
         // 1. 停止录像和算法
-        videoManager.stopRecording();
+        if (videoManager != null) {
+            videoManager.stopRecording();
+        }
         // TODO: algoController.stop();
 
         // 2. 启动 15 分钟超时定时器
@@ -137,7 +159,9 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         Logger.i(TAG, "Exit ACTIVE state");
 
         // 停止录像和算法
-        videoManager.stopRecording();
+        if (videoManager != null) {
+            videoManager.stopRecording();
+        }
         // TODO: algoController.stop();
 
         // 下高压
@@ -248,6 +272,15 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
      */
     private void startVideoAndAlgo() {
         Logger.i(TAG, "Start video and algorithm");
+
+        if (videoManager == null) {
+            Logger.e(TAG, "VideoManager not initialized (VinProvider not ready)");
+            triggerSystemFault(
+                    SystemFaultEvent.FaultType.SYSTEM_ERROR,
+                    "VideoManager not initialized"
+            );
+            return;
+        }
 
         // 启动视频录制
         videoManager.startRecording(new VideoManager.VideoCallback() {
