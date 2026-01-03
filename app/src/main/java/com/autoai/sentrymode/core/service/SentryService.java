@@ -13,6 +13,7 @@ import android.os.IBinder;
 import androidx.core.app.NotificationManagerCompat;
 
 import com.autoai.sentrymode.SentryApplication;
+import com.autoai.sentrymode.core.carsignal.CarSignalManager;
 import com.autoai.sentrymode.core.statemachine.*;
 import com.autoai.sentrymode.core.statemachine.events.*;
 import com.autoai.sentrymode.utils.Logger;
@@ -158,7 +159,7 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
 
     private void initModules() {
         // 初始化 CarSignalManager
-        carSignalManager = new com.autoai.sentrymode.core.carsignal.CarSignalManager(
+        carSignalManager = new CarSignalManager(
                 this,
                 this,
                 workerHandler

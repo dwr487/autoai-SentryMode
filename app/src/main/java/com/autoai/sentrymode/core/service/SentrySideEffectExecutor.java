@@ -3,8 +3,10 @@ package com.autoai.sentrymode.core.service;
 import android.content.Context;
 import android.os.Handler;
 
+import com.autoai.sentrymode.core.power.PowerManager;
 import com.autoai.sentrymode.core.statemachine.*;
 import com.autoai.sentrymode.core.statemachine.events.*;
+import com.autoai.sentrymode.core.video.VideoManager;
 import com.autoai.sentrymode.utils.Logger;
 
 /**
@@ -25,8 +27,8 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     private static final String TAG = "SentrySideEffectExecutor";
 
     private final Context context;
-    private final com.autoai.sentrymode.core.power.PowerManager powerManager;
-    private final com.autoai.sentrymode.core.video.VideoManager videoManager;
+    private final PowerManager powerManager;
+    private final VideoManager videoManager;
 
     // TODO: 注入其他依赖模块
     // private final AlgoController algoController;
@@ -36,10 +38,10 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         this.context = context;
 
         // 初始化 PowerManager
-        this.powerManager = new com.autoai.sentrymode.core.power.PowerManager(context, handler);
+        this.powerManager = new PowerManager(context, handler);
 
         // 初始化 VideoManager
-        this.videoManager = new com.autoai.sentrymode.core.video.VideoManager(context, handler);
+        this.videoManager = new VideoManager(context, handler);
 
         // TODO: 初始化其他依赖
         // this.algoController = new AlgoController(context);
@@ -204,7 +206,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     private void requestHighVoltage() {
         Logger.i(TAG, "Request high voltage");
 
-        powerManager.requestHvOn(new com.autoai.sentrymode.core.power.PowerManager.HvCallback() {
+        powerManager.requestHvOn(new PowerManager.HvCallback() {
             @Override
             public void onHvReady() {
                 onHighVoltageReady();
@@ -248,7 +250,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         Logger.i(TAG, "Start video and algorithm");
 
         // 启动视频录制
-        videoManager.startRecording(new com.autoai.sentrymode.core.video.VideoManager.VideoCallback() {
+        videoManager.startRecording(new VideoManager.VideoCallback() {
             @Override
             public void onReady() {
                 Logger.i(TAG, "Video recording ready");
