@@ -101,10 +101,15 @@ public class SentryStateMachine {
                 }
             } else {
                 Logger.d(TAG, String.format(
-                        "State Unchanged: %s, Event: %s (ignored)",
+                        "State Unchanged: %s, Event: %s",
                         currentState.name(),
                         event.getEventName()
                 ));
+
+                // 状态未变化,但事件可能需要副作用处理
+                if (sideEffectExecutor != null) {
+                    sideEffectExecutor.onEvent(event, currentState);
+                }
             }
 
             return currentState;

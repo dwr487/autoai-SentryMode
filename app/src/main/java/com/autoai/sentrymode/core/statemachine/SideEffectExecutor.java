@@ -74,6 +74,31 @@ public abstract class SideEffectExecutor {
     }
 
     /**
+     * 处理不改变状态的事件
+     * <p>
+     * 某些事件不会触发状态迁移,但需要执行副作用
+     * 例如: RiskDetectedEvent 在 ACTIVE 状态下触发灯光报警
+     *
+     * @param event 事件
+     * @param currentState 当前状态
+     */
+    public void onEvent(SentryEvent event, SentryState currentState) {
+        if (event instanceof RiskDetectedEvent) {
+            handleRiskDetected((RiskDetectedEvent) event, currentState);
+        }
+    }
+
+    /**
+     * 处理风险检测事件 (子类可覆盖)
+     *
+     * @param event 风险事件
+     * @param currentState 当前状态
+     */
+    protected void handleRiskDetected(RiskDetectedEvent event, SentryState currentState) {
+        // 默认空实现,子类按需覆盖
+    }
+
+    /**
      * 退出状态时的副作用
      *
      * @param state 当前状态

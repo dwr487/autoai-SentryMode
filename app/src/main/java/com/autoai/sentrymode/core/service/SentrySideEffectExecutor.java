@@ -3,6 +3,7 @@ package com.autoai.sentrymode.core.service;
 import android.content.Context;
 import android.os.Handler;
 
+import com.autoai.sentrymode.core.light.LightController;
 import com.autoai.sentrymode.core.power.PowerManager;
 import com.autoai.sentrymode.core.statemachine.*;
 import com.autoai.sentrymode.core.statemachine.events.*;
@@ -28,7 +29,9 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     private static final String TAG = "SentrySideEffectExecutor";
 
     private final Context context;
+    private final Handler handler;
     private final PowerManager powerManager;
+    private final LightController lightController;
     private VideoManager videoManager;
     private VinProvider vinProvider;
 
@@ -38,9 +41,14 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     public SentrySideEffectExecutor(Handler handler, SentryStateMachine stateMachine, Context context) {
         super(handler, stateMachine);
         this.context = context;
+        this.handler = handler;
 
         // 初始化 PowerManager
         this.powerManager = new PowerManager(context, handler);
+
+        // 初始化 LightController
+        this.lightController = new LightController(context, handler);
+        this.lightController.init();
 
         // VideoManager 需要在 VinProvider 可用后初始化
         // (VinProvider 依赖 Car 实例,需要等待 Car Service 连接)
@@ -86,6 +94,9 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         }
         // TODO: algoController.stop();
         powerManager.requestHvOff();
+
+        // 清除灯光报警
+        lightController.clearWarning();
 
         Logger.i(TAG, "Cleanup completed");
     }
@@ -317,5 +328,31 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         // });
 
         Logger.i(TAG, "Video recording started");
+    }
+
+    // ========== 事件处理 (不改变状态的事件) ==========
+
+    @Override
+    protected void handleRiskDetected(RiskDetectedEvent event, SentryState currentState) {
+        Logger.i(TAG, "Risk detected: level=" + event.getLevel() +
+                ", algorithmType=" + event.getAlgorithmType() +
+                ", eventId=" + event.getEventId() +
+                ", state=" + currentState);
+
+        // 仅在 ACTIVE 状态下响应风险事件
+        if (currentState != SentryState.ACTIVE) {
+            Logger.w(TAG, "Ignore risk event in non-ACTIVE state: " + currentState);
+            return;
+        }
+
+        // 根据风险等级触发灯光报警
+        RiskDetectedEvent.RiskLevel level = event.getLevel();
+        lightController.triggerWarning(level);
+
+        // TODO: 标记视频片段
+        // TODO: 上报云端
+        // TODO: 更新统计数据
+
+        Logger.i(TAG, "Risk event handled: " + level);
     }
 }
