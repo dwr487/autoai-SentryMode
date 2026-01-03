@@ -14,7 +14,12 @@ import android.widget.VideoView;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.autoai.sentrymode.R;
+import com.autoai.sentrymode.ui.widget.EventMarker;
+import com.autoai.sentrymode.ui.widget.EventMarkerSeekBar;
 import com.autoai.sentrymode.utils.Logger;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 视频播放界面
@@ -212,5 +217,70 @@ public class VideoPlayerActivity extends AppCompatActivity {
     public void onBackPressed() {
         super.onBackPressed();
         finish();
+    }
+
+    // ========== EventMarkerSeekBar 使用示例 ==========
+
+    /**
+     * 添加事件标记到进度条 (示例方法)
+     * <p>
+     * 使用场景:
+     * 当获取到视频的风险事件列表后,调用此方法在进度条上标注事件位置
+     * <p>
+     * 集成步骤:
+     * 1. 在 XML 布局中使用 EventMarkerSeekBar 替换默认 SeekBar
+     * 2. 从视频元数据中获取事件列表
+     * 3. 调用此方法添加标记
+     *
+     * @param eventMarkers 事件标记列表
+     */
+    private void addEventMarkersToSeekBar(List<EventMarker> eventMarkers) {
+        // 方式1: 如果使用自定义 EventMarkerSeekBar
+        // EventMarkerSeekBar seekBar = findViewById(R.id.custom_seekbar);
+        // seekBar.setVideoDuration(videoView.getDuration());
+        // seekBar.setEventMarkers(eventMarkers);
+
+        // 方式2: 从视频元数据中加载事件标记 (示例)
+        // loadEventMarkersFromMetadata();
+
+        Logger.i(TAG, "Added " + eventMarkers.size() + " event markers to seekbar");
+    }
+
+    /**
+     * 从视频元数据加载事件标记 (示例)
+     * <p>
+     * 实际应用中,事件标记信息可能存储在:
+     * - 数据库中 (关联视频文件路径)
+     * - 视频文件的同名 .json 文件中
+     * - 云端服务器
+     */
+    private void loadEventMarkersFromMetadata() {
+        List<EventMarker> markers = new ArrayList<>();
+
+        // 示例: 创建一些测试标记
+        markers.add(new EventMarker(5000, false, "车辆靠近", "evt_001"));   // 5秒,低风险
+        markers.add(new EventMarker(15000, true, "车身碰撞", "evt_002"));    // 15秒,高风险
+        markers.add(new EventMarker(30000, false, "异常晃动", "evt_003"));   // 30秒,低风险
+        markers.add(new EventMarker(45000, true, "车窗破坏", "evt_004"));    // 45秒,高风险
+
+        // TODO: 实际实现中应该从持久化存储加载
+        // markers = videoMetadataRepository.getEventMarkers(videoPath);
+
+        addEventMarkersToSeekBar(markers);
+    }
+
+    /**
+     * 创建事件标记的工厂方法
+     *
+     * @param timestamp 时间戳 (ms)
+     * @param riskLevel 风险等级 (1=低风险, 2=高风险)
+     * @param eventType 事件类型
+     * @param eventId   事件ID
+     * @return 事件标记对象
+     */
+    private EventMarker createEventMarker(long timestamp, int riskLevel,
+                                          String eventType, String eventId) {
+        boolean isHighRisk = (riskLevel == 2);
+        return new EventMarker(timestamp, isHighRisk, eventType, eventId);
     }
 }
