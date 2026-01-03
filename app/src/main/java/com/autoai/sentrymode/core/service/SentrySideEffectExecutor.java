@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 
 import com.autoai.sentrymode.core.alarm.AlarmCounterManager;
+import com.autoai.sentrymode.core.carsignal.CarSignalManager;
 import com.autoai.sentrymode.core.light.LightController;
 import com.autoai.sentrymode.core.power.PowerManager;
 import com.autoai.sentrymode.core.statemachine.*;
@@ -36,6 +37,8 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     private final AlarmCounterManager alarmCounter;
     private VideoManager videoManager;
     private VinProvider vinProvider;
+    private PreArmedConditionMonitor preArmedMonitor;
+    private CarSignalManager carSignalManager;
 
     // TODO: 注入其他依赖模块
     // private final AlgoController algoController;
@@ -78,6 +81,24 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         Logger.i(TAG, "VideoManager initialized with VinProvider");
     }
 
+    /**
+     * 设置 CarSignalManager 并初始化 PreArmedConditionMonitor
+     * <p>
+     * 必须在 CarSignalManager 就绪后调用
+     *
+     * @param carSignalManager 车身信号管理器
+     */
+    public void setCarSignalManager(CarSignalManager carSignalManager) {
+        this.carSignalManager = carSignalManager;
+        // 初始化 PreArmedConditionMonitor
+        this.preArmedMonitor = new PreArmedConditionMonitor(
+                handler,
+                stateMachine,
+                carSignalManager
+        );
+        Logger.i(TAG, "PreArmedConditionMonitor initialized with CarSignalManager");
+    }
+
     // ========== 状态进入处理 ==========
 
     @Override
@@ -92,6 +113,11 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
 
         // 取消所有定时器
         cancelAllTimers();
+
+        // 停止条件监控
+        if (preArmedMonitor != null) {
+            preArmedMonitor.stopMonitoring();
+        }
 
         // 停止所有模块
         if (videoManager != null) {
@@ -123,6 +149,14 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         // 2. 启动 60 秒延时定时器
         startPreArmedTimer();
 
+        // 3. 启动条件持续监控 (每5秒检查一次)
+        if (preArmedMonitor != null) {
+            preArmedMonitor.startMonitoring();
+            Logger.i(TAG, "PRE_ARMED condition monitoring started");
+        } else {
+            Logger.w(TAG, "PreArmedMonitor not initialized (CarSignalManager not ready)");
+        }
+
         Logger.i(TAG, "PRE_ARMED timer started");
     }
 
@@ -130,10 +164,15 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     protected void handleEnterActive(SentryEvent triggerEvent) {
         Logger.i(TAG, "Enter ACTIVE state - activate sentry mode");
 
-        // 1. 重置报警统计 (新的哨兵周期)
+        // 1. 停止条件监控 (已经进入激活状态)
+        if (preArmedMonitor != null) {
+            preArmedMonitor.stopMonitoring();
+        }
+
+        // 2. 重置报警统计 (新的哨兵周期)
         alarmCounter.resetStatistics();
 
-        // 2. 条件检查
+        // 3. 条件检查
         if (!checkActiveConditions()) {
             Logger.w(TAG, "Active conditions not met, fail fast");
             triggerSystemFault(
@@ -143,13 +182,13 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
             return;
         }
 
-        // 3. 判断是远程还是本地触发
+        // 4. 判断是远程还是本地触发
         boolean isRemote = triggerEvent instanceof UserStartEvent &&
                 ((UserStartEvent) triggerEvent).isRemote();
 
         Logger.i(TAG, "Activation source: " + (isRemote ? "Remote" : "Local"));
 
-        // 4. 执行激活流程
+        // 5. 执行激活流程
         if (isRemote) {
             executeRemoteActivation();
         } else {
