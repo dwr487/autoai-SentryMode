@@ -39,12 +39,22 @@ public class VideoManagerIntegrationTest {
     private VideoManager videoManager;
     private Handler testHandler;
     private Context context;
+    private com.autoai.sentrymode.core.vehicle.VinProvider mockVinProvider;
 
     @Before
     public void setUp() {
         context = ApplicationProvider.getApplicationContext();
         testHandler = new Handler(Looper.getMainLooper());
-        videoManager = new VideoManager(context, testHandler);
+
+        // Mock VinProvider
+        mockVinProvider = org.mockito.Mockito.mock(com.autoai.sentrymode.core.vehicle.VinProvider.class);
+        try {
+            org.mockito.Mockito.when(mockVinProvider.getVinCode()).thenReturn("TEST_VIN_12345");
+        } catch (com.autoai.sentrymode.core.vehicle.VinUnavailableException e) {
+            // Won't happen in mock
+        }
+
+        videoManager = new VideoManager(context, testHandler, mockVinProvider);
     }
 
     /**

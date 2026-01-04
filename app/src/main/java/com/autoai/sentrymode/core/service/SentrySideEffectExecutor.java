@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 
 import com.autoai.sentrymode.core.alarm.AlarmCounterManager;
+import com.autoai.sentrymode.core.alarm.AlarmStatistics;
 import com.autoai.sentrymode.core.carsignal.CarSignalManager;
 import com.autoai.sentrymode.core.config.Config;
 import com.autoai.sentrymode.core.light.LightController;
@@ -540,7 +541,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     /**
      * 获取报警统计 (供外部查询)
      */
-    public com.autoai.sentrymode.core.alarm.AlarmStatistics getAlarmStatistics() {
+    public AlarmStatistics getAlarmStatistics() {
         return alarmCounter.getStatistics();
     }
 }

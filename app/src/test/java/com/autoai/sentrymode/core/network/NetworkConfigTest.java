@@ -48,8 +48,7 @@ public class NetworkConfigTest {
         String ossUrl = config.getApiUrl(NetworkConfig.ENDPOINT_OSS_TOKEN);
         assertTrue(ossUrl.contains("/biz/v5/authHub/token"));
 
-        String streamUrl = config.getApiUrl(NetworkConfig.ENDPOINT_STREAM_CONTROL);
-        assertTrue(streamUrl.contains("/biz/v5/stream/control"));
+        // 推流功能已移除,不再测试 ENDPOINT_STREAM_CONTROL
     }
 
     @Test

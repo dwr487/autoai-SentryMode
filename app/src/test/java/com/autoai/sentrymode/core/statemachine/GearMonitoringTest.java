@@ -329,6 +329,11 @@ public class GearMonitoringTest {
             exitCount++;
         }
 
+        @Override
+        protected void handleExitPaused(SentryState toState) {
+            exitCount++;
+        }
+
         public int getEnterCount() {
             return enterCount;
         }
