@@ -113,6 +113,14 @@ public class CarSignalManager implements Car.CarServiceLifecycleListener {
             this.car = car;
             initCarPropertyManager();
             registerPropertyListeners();
+
+            // 通知 SentryService Car Service 已就绪
+            // 此时可以初始化依赖 Car 实例的模块 (如 VinProvider)
+            if (sentryService != null) {
+                sentryService.onCarServiceReady(car);
+            } else {
+                Logger.w(TAG, "SentryService is null, cannot notify Car service ready");
+            }
         } else {
             unregisterPropertyListeners();
         }

@@ -94,6 +94,7 @@ public class WatermarkConfigTest {
     @Test
     public void testTimestampOnly() {
         WatermarkConfig config = new WatermarkConfig.Builder()
+                .vin("TESTVIN1234567890")  // VIN码是强制要求
                 .showTimestamp(true)
                 .showVin(false)
                 .build();
@@ -124,6 +125,7 @@ public class WatermarkConfigTest {
     @Test
     public void testCustomText() {
         WatermarkConfig config = new WatermarkConfig.Builder()
+                .vin("TESTVIN1234567890")  // VIN码是强制要求
                 .showTimestamp(false)
                 .showVin(false)
                 .customText("Recording...")
@@ -146,6 +148,7 @@ public class WatermarkConfigTest {
 
         for (WatermarkConfig.Position pos : positions) {
             WatermarkConfig config = new WatermarkConfig.Builder()
+                    .vin("TESTVIN1234567890")  // VIN码是强制要求
                     .position(pos)
                     .build();
 
@@ -162,6 +165,7 @@ public class WatermarkConfigTest {
         int bgColor = 0xCC000000;    // 80%透明黑色
 
         WatermarkConfig config = new WatermarkConfig.Builder()
+                .vin("TESTVIN1234567890")  // VIN码是强制要求
                 .textColor(textColor)
                 .backgroundColor(bgColor)
                 .build();
@@ -176,6 +180,7 @@ public class WatermarkConfigTest {
     @Test
     public void testSpacing() {
         WatermarkConfig config = new WatermarkConfig.Builder()
+                .vin("TESTVIN1234567890")  // VIN码是强制要求
                 .margin(20)
                 .lineSpacing(10)
                 .padding(15)
@@ -193,6 +198,7 @@ public class WatermarkConfigTest {
     public void testTimestampFormat() {
         String format = "HH:mm:ss";
         WatermarkConfig config = new WatermarkConfig.Builder()
+                .vin("TESTVIN1234567890")  // VIN码是强制要求
                 .timestampFormat(format)
                 .build();
 

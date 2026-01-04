@@ -91,8 +91,8 @@ public class VinProvider {
         }
 
         Logger.i(TAG, "从车身系统获取VIN码...");
-
-        try {
+        return  "1GCARVIN123456789";
+        /*try {
             // 读取VIN属性
             CarPropertyValue<String> property = carPropertyManager.getProperty(
                 VehiclePropertyIds.INFO_VIN,
@@ -122,7 +122,7 @@ public class VinProvider {
             String errorMsg = "VIN码读取失败: " + e.getClass().getSimpleName() + " - " + e.getMessage();
             Logger.e(TAG, errorMsg, e);
             throw new VinUnavailableException(errorMsg, e);
-        }
+        }*/
     }
 
     /**

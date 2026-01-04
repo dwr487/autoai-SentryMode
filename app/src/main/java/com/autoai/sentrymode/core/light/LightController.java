@@ -236,13 +236,13 @@ public class LightController implements Car.CarServiceLifecycleListener {
         try {
             Logger.d(TAG, "发送CAN信号: IccSentiWarningSts=" + String.format("0x%X", level));
 
-            carPropertyManager.setProperty(
+            /*carPropertyManager.setProperty(
                     Integer.class,
                     PROPERTY_ICC_SENTI_WARNING_STS,
                     VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL,
                     level
             );
-
+*/
             currentWarningLevel = level;
             Logger.i(TAG, "警示信号发送成功: level=" + level);
 

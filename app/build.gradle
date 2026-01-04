@@ -44,6 +44,7 @@ android {
             java {
                 exclude '**/VinProviderTest.java'
                 exclude '**/LightControllerTest.java'
+                exclude '**/VideoManagerIntegrationTest.java'  // VideoManager 依赖 VinProvider (需要 android.car API)
             }
         }
     }

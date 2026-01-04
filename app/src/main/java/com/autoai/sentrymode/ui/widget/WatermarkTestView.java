@@ -223,9 +223,9 @@ public class WatermarkTestView extends GLSurfaceView {
             baseColorG = 0.1f + random.nextFloat() * 0.3f;  // G: 0.1-0.4
             baseColorB = 0.15f + random.nextFloat() * 0.3f; // B: 0.15-0.45 (略微偏蓝,模拟夜间)
 
-            Logger.d(TAG, String.format(java.util.Locale.US,
+            /*Logger.d(TAG, String.format(java.util.Locale.US,
                     "Background color changed: R=%.2f G=%.2f B=%.2f",
-                    baseColorR, baseColorG, baseColorB));
+                    baseColorR, baseColorG, baseColorB));*/
         }
 
         /**

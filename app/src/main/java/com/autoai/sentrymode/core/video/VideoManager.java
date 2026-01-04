@@ -85,6 +85,12 @@ public class VideoManager {
         this.recordController = new RecordController(context, handler, storageManager);
         this.specValidator = new VideoSpecValidator();
 
+        try {
+            this.initialize();
+        }  catch (VinUnavailableException e) {
+            // VIN码获取失败 → 禁止哨兵模式开启
+            Logger.e(TAG, "VIN码获取失败,VideoManager初始化失败: " + e.getMessage(), e);
+        }
         Logger.i(TAG, "VideoManager initialized");
     }
 

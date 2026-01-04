@@ -168,8 +168,14 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
                 workerHandler
         );
 
+        // 设置 CarSignalManager 到 SideEffectExecutor
+        // (用于初始化 PreArmedConditionMonitor)
+        if (sideEffectExecutor != null && carSignalManager != null) {
+            sideEffectExecutor.setCarSignalManager(carSignalManager);
+            Logger.i(TAG, "CarSignalManager set to SideEffectExecutor");
+        }
+
         // TODO: 初始化其他子模块
-        // videoManager = new VideoManager(context);
         // powerManager = new PowerManager(context);
 
         Logger.i(TAG, "Modules initialized");
@@ -181,6 +187,37 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
             carSignalManager.init();
             Logger.i(TAG, "Car signals subscription initiated");
         }
+    }
+
+    /**
+     * Car Service 连接成功回调
+     * <p>
+     * 由 CarSignalManager 在 Car Service ready 时调用
+     * 在此初始化依赖 Car 实例的模块
+     *
+     * @param car Car 实例
+     */
+    public void onCarServiceReady(Car car) {
+        Logger.i(TAG, "Car Service ready, initialize VinProvider and VideoManager");
+
+        workerHandler.post(() -> {
+            try {
+                // 创建 VinProvider
+                VinProvider vinProvider = new VinProvider(car);
+                Logger.i(TAG, "VinProvider created successfully");
+
+                // 设置到 SideEffectExecutor
+                if (sideEffectExecutor != null) {
+                    sideEffectExecutor.setVinProvider(vinProvider, workerHandler);
+                    Logger.i(TAG, "VinProvider set to SideEffectExecutor, VideoManager initialized");
+                } else {
+                    Logger.e(TAG, "SideEffectExecutor is null, cannot set VinProvider");
+                }
+            } catch (Exception e) {
+                Logger.e(TAG, "Failed to initialize VinProvider: " + e.getMessage(), e);
+                // VinProvider 初始化失败不应阻止服务运行，但会导致录像功能不可用
+            }
+        });
     }
 
     // ========== Intent 命令处理 ==========
