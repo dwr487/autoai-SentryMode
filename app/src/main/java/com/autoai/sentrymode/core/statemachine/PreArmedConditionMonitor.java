@@ -4,6 +4,7 @@ import android.os.Handler;
 
 import com.autoai.sentrymode.core.carsignal.CarSignalManager;
 import com.autoai.sentrymode.core.power.PowerManager;
+import com.autoai.sentrymode.core.statemachine.events.GearChangedEvent;
 import com.autoai.sentrymode.core.statemachine.events.SystemFaultEvent;
 import com.autoai.sentrymode.utils.Logger;
 
@@ -138,7 +139,7 @@ public class PreArmedConditionMonitor {
         if (!carSignalManager.isPGear()) {
             return ConditionCheckResult.failed(
                     "车辆未处于P档 (当前档位: " +
-                            com.autoai.sentrymode.core.statemachine.events.GearChangedEvent.gearToString(
+                            GearChangedEvent.gearToString(
                                     carSignalManager.getCurrentGear()) + ")"
             );
         }
