@@ -129,7 +129,8 @@ public class SentryViewModel extends AndroidViewModel {
                     currentState.isRecording,
                     videoCount,
                     storageUsed,
-                    currentState.lastEventTime
+                    currentState.lastEventTime,
+                    currentState.preArmedCountdown  // 保持原有倒计时值
             ));
         }
     }
@@ -161,13 +162,21 @@ public class SentryViewModel extends AndroidViewModel {
         long storageUsed = repository.getStorageUsed();
         String lastEventTime = repository.getLastEventTime();
 
+        // 获取预开启倒计时 (仅PRE_ARMED状态有效)
+        long preArmedCountdown = 0;
+        if (newState == SentryState.PRE_ARMED) {
+            // TODO: 从 Repository 获取实际倒计时值
+            preArmedCountdown = 60;  // 默认60秒
+        }
+
         // 更新 UI 状态
         SentryUiState newUiState = new SentryUiState(
                 newState,
                 isRecording,
                 videoCount,
                 storageUsed,
-                lastEventTime
+                lastEventTime,
+                preArmedCountdown
         );
 
         uiState.setValue(newUiState);

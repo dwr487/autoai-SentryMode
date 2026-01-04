@@ -1,7 +1,7 @@
 package com.autoai.sentrymode.core.network.config;
 
 import com.autoai.sentrymode.utils.Logger;
-import java.lang.reflect.Method;
+import com.autoai.sentrymode.utils.SystemPropertyUtils;
 
 /**
  * 网络配置管理
@@ -59,40 +59,11 @@ public class NetworkConfig {
      * 初始化配置
      */
     private void init() {
-        int envCode = getSystemPropertyInt(PROP_ENVIRONMENT, Environment.PROD.getCode());
+        int envCode = SystemPropertyUtils.getInt(PROP_ENVIRONMENT, Environment.PROD.getCode());
         this.environment = Environment.fromCode(envCode);
-        this.vin = getSystemProperty(PROP_VIN, "UNKNOWN_VIN");
+        this.vin = SystemPropertyUtils.get(PROP_VIN, "UNKNOWN_VIN");
         Logger.d(TAG, "NetworkConfig initialized - Environment: " + environment
                 + ", VIN: " + vin);
-    }
-
-    /**
-     * 获取系统属性 (字符串)
-     * 使用反射访问隐藏的 SystemProperties API
-     */
-    private String getSystemProperty(String key, String defaultValue) {
-        try {
-            Class<?> clazz = Class.forName("android.os.SystemProperties");
-            Method method = clazz.getMethod("get", String.class, String.class);
-            return (String) method.invoke(null, key, defaultValue);
-        } catch (Exception e) {
-            Logger.e(TAG, "Failed to get system property: " + key);
-            return defaultValue;
-        }
-    }
-
-    /**
-     * 获取系统属性 (整数)
-     */
-    private int getSystemPropertyInt(String key, int defaultValue) {
-        try {
-            Class<?> clazz = Class.forName("android.os.SystemProperties");
-            Method method = clazz.getMethod("getInt", String.class, int.class);
-            return (Integer) method.invoke(null, key, defaultValue);
-        } catch (Exception e) {
-            Logger.e(TAG, "Failed to get system property: " + key);
-            return defaultValue;
-        }
     }
 
     /**

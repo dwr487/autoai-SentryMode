@@ -95,7 +95,8 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
         this.preArmedMonitor = new PreArmedConditionMonitor(
                 handler,
                 stateMachine,
-                carSignalManager
+                carSignalManager,
+                powerManager
         );
         Logger.i(TAG, "PreArmedConditionMonitor initialized with CarSignalManager");
     }

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 
 import com.autoai.sentrymode.utils.Logger;
+import com.autoai.sentrymode.utils.SystemPropertyUtils;
 
 /**
  * 电源管理器
@@ -94,8 +95,8 @@ public class PowerManager {
             // TODO: 方法1 - 通过 Car API 检测燃料类型
             // 需要 Car 对象支持,暂时使用方法2
 
-            // 方法2: 通过系统属性检测
-            String vehicleModel = android.os.SystemProperties.get("ro.vehicle.model", "");
+            // 方法2: 通过系统属性检测 (使用反射访问隐藏API)
+            String vehicleModel = SystemPropertyUtils.get(SystemPropertyUtils.Keys.VEHICLE_MODEL, "");
             Logger.d(TAG, "Vehicle model from property: " + vehicleModel);
 
             if (vehicleModel.toUpperCase().contains("EREV") ||
