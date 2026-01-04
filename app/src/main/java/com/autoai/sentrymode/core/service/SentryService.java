@@ -107,7 +107,9 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
         }
 
         isServiceStarted = true;
-        return START_NOT_STICKY;
+        // 返回 START_STICKY: 服务被杀死后会自动重启(常驻进程)
+        // Intent 会为 null,需要在 handleCommand 中处理
+        return START_STICKY;
     }
 
     @Override
@@ -134,8 +136,8 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
 
         isServiceStarted = false;
 
-        // 杀进程
-        android.os.Process.killProcess(android.os.Process.myPid());
+        // 注意: 不杀死进程,让系统根据 START_STICKY 决定是否重启
+        // 这样服务被杀死后可以自动恢复(常驻进程特性)
     }
 
     // ========== 状态机初始化 ==========
@@ -292,16 +294,9 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
         // TODO: 上报云端
         // TODO: 更新 AIDL 回调
 
-        // 如果退出到 INACTIVE 且不是初始化,则停止服务
-        if (to == SentryState.INACTIVE && from != SentryState.INIT && isServiceStarted) {
-            // 延时停止服务,避免频繁重启
-            workerHandler.postDelayed(() -> {
-                if (stateMachine.getCurrentState() == SentryState.INACTIVE) {
-                    Logger.i(TAG, "Stop service due to INACTIVE state");
-                    stopSelf();
-                }
-            }, 5000); // 5 秒延时
-        }
+        // 注意: 哨兵模式是常驻进程,不应该因为状态变为 INACTIVE 而停止服务
+        // INACTIVE 只是表示"未激活",服务继续运行,随时准备响应新的事件
+        // 状态机会根据车身信号(设防/解防/用户指令)自动在各状态间切换
     }
 
     // ========== Foreground Service ==========
