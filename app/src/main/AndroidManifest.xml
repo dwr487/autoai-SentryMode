@@ -88,6 +88,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Sentry Mode Activity (产品化主界面) -->
+        <activity
+            android:name=".ui.activity.SentryModeActivity"
+            android:exported="false"
+            android:label="哨兵模式"
+            android:theme="@style/Theme.SentryMode" />
+
         <!-- Settings Activity -->
         <activity
             android:name=".ui.activity.SettingsActivity"
