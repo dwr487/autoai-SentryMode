@@ -288,7 +288,8 @@ public class WarningActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        super.onBackPressed();
         // 禁用返回键，防止误操作退出
-        Logger.w(TAG, "Back button disabled in WarningActivity");
+//        Logger.w(TAG, "Back button disabled in WarningActivity");
     }
 }

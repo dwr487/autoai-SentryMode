@@ -7,14 +7,18 @@
 
 ## 📊 完成进度概览
 
-### 功能补充需求 (21项总计)
+### 功能补充需求 (19项总计,已移除2项不需要的任务)
 
 | 优先级 | 已完成 | 待开发 | 完成率 |
 |-------|-------|-------|--------|
 | **P0 核心** | 3/3 | 0 | ✅ 100% |
-| **P1 高优先级** | 6/10 | 4 | ⚠️ 60% |
+| **P1 高优先级** | 6/8 | 2 | ✅ 75% |
 | **P2 中优先级** | 3/8 | 5 | ⚠️ 37.5% |
-| **总计** | **12/21** | **9** | **57.1%** |
+| **总计** | **12/19** | **7** | **63.2%** |
+
+**已移除任务** (不适用于本项目):
+- ❌ 后视镜展开控制 (MirrorController) - 非必需功能
+- ❌ 脱敏质量检测 (DesensitizationReport) - 项目不关注
 
 ### 原计划任务
 
@@ -31,30 +35,9 @@
 
 ## ❌ 待开发任务详细清单
 
-### P1 高优先级 (4项,剩余4天)
+### P1 高优先级 (2项,剩余2天)
 
-#### 1. 后视镜展开控制 (MirrorController)
-
-**工作量**: 1天
-**依赖**: HAL接口文档
-**功能描述**:
-- ACTIVE状态进入时自动展开后视镜
-- INACTIVE状态退出时自动收回后视镜
-- CAN信号控制: `MirrorCtrlReq` (0=收回, 1=展开)
-- 超时监控: 5秒内未收到反馈则告警
-
-**文件**:
-```
-core/carsignal/MirrorController.java
-```
-
-**集成点**:
-- SentrySideEffectExecutor.handleEnterActive()
-- SentrySideEffectExecutor.handleExitActive()
-
----
-
-#### 2. CAN信号同步 (ScheduleCanSignalManager)
+#### 1. CAN信号同步 (ScheduleCanSignalManager)
 
 **工作量**: 1天
 **依赖**: CAN协议文档
@@ -75,28 +58,7 @@ core/schedule/ScheduleCanSignalManager.java
 
 ---
 
-#### 3. 脱敏质量检测 (DesensitizationReport)
-
-**工作量**: 1天
-**依赖**: 无
-**功能描述**:
-- 脱敏后质量检测 (人脸/车牌识别验证)
-- 质量不达标时上报云端 (事件ID + 质量分数)
-- 自动降级策略: 3次失败后禁用脱敏,直接上传原视频
-
-**文件**:
-```
-core/desensitization/DesensitizationReport.java
-core/desensitization/QualityChecker.java
-```
-
-**集成点**:
-- VideoDesensitizer.desensitize() → 脱敏后调用质量检测
-- CloudAdapter.handleHighPriorityEvent() → 上报质量数据
-
----
-
-#### 4. OTA互斥监控 (CarSignalManager增强)
+#### 2. OTA互斥监控 (CarSignalManager增强)
 
 **工作量**: 1天
 **依赖**: HAL接口文档
@@ -117,9 +79,9 @@ core/statemachine/events/OtaConflictEvent.java
 
 ---
 
-### P2 中优先级 (7项,剩余9天)
+### P2 中优先级 (5项,剩余7天)
 
-#### 5. 敏感区域屏蔽 (SensitiveAreaChecker)
+#### 3. 敏感区域屏蔽 (SensitiveAreaChecker)
 
 **工作量**: 2天
 **依赖**: 敏感区域GPS坐标列表
@@ -141,7 +103,7 @@ assets/sensitive_areas.json
 
 ---
 
-#### 6. 远程视频查看 (视频列表同步 + 推流)
+#### 4. 远程视频查看 (视频列表同步 + 推流)
 
 **工作量**: 3天
 **依赖**: 云端API接口
@@ -164,7 +126,7 @@ core/network/api/VideoListApi.java
 
 ---
 
-#### 7. 互斥管理器 (MutexManager)
+#### 5. 互斥管理器 (MutexManager)
 
 **工作量**: 1天
 **依赖**: 无
@@ -185,7 +147,7 @@ core/mutex/MutexConfig.java
 
 ---
 
-#### 8. 法律声明界面 (LegalDisclaimerActivity)
+#### 6. 法律声明界面 (LegalDisclaimerActivity)
 
 **工作量**: 1天
 **依赖**: 无
@@ -207,7 +169,7 @@ res/values/strings.xml (法律声明文本)
 
 ---
 
-#### 9. 风险事件统计界面 (StatisticsSummary)
+#### 7. 风险事件统计界面 (StatisticsSummary)
 
 **工作量**: 1天
 **依赖**: 无
@@ -229,7 +191,7 @@ res/layout/activity_statistics.xml
 
 ---
 
-#### 10. 话术提示规范化 (MessageProvider)
+#### 8. 话术提示规范化 (MessageProvider)
 
 **工作量**: 0.5天
 **依赖**: 无
@@ -250,7 +212,7 @@ res/values-en/messages.xml
 
 ---
 
-#### 11. TBOX网络唤醒 (TboxWakeupReceiver)
+#### 9. TBOX网络唤醒 (TboxWakeupReceiver)
 
 **工作量**: 0.5天
 **依赖**: TBOX协议文档
@@ -270,7 +232,7 @@ core/network/TboxWakeupReceiver.java
 
 ---
 
-#### 12. UI状态优化
+#### 10. UI状态优化
 
 **工作量**: 1天
 **依赖**: 主UI界面完成
@@ -287,7 +249,7 @@ core/network/TboxWakeupReceiver.java
 
 ### P0 原计划任务 (5.5天)
 
-#### 13. 集成HAL高压接口
+#### 11. 集成HAL高压接口
 
 **工作量**: 0.5天
 **依赖**: HAL接口文档
@@ -300,7 +262,7 @@ core/network/TboxWakeupReceiver.java
 
 ---
 
-#### 14. 集成HAL车身信号
+#### 12. 集成HAL车身信号
 
 **工作量**: 1天
 **依赖**: HAL接口文档
@@ -313,7 +275,7 @@ core/network/TboxWakeupReceiver.java
 
 ---
 
-#### 15. 算法SDK集成
+#### 13. 算法SDK集成
 
 **工作量**: 4天
 **依赖**: 第三方算法SDK
@@ -332,7 +294,7 @@ core/algorithm/adapter/ThirdPartyAlgorithmAdapter.java
 
 ### P1 原计划任务 (5.5天)
 
-#### 16. 网络电源管理
+#### 14. 网络电源管理
 
 **工作量**: 1天
 **依赖**: HAL接口文档
@@ -347,7 +309,7 @@ core/power/NetworkPowerController.java
 
 ---
 
-#### 17. 车模式管理
+#### 15. 车模式管理
 
 **工作量**: 1天
 **依赖**: HAL接口文档
@@ -362,7 +324,7 @@ core/carsignal/CarModeController.java
 
 ---
 
-#### 18. ODC条件检查
+#### 16. ODC条件检查
 
 **工作量**: 1天
 **依赖**: HAL接口文档
@@ -377,7 +339,7 @@ core/carsignal/OdcConditionChecker.java
 
 ---
 
-#### 19. 主UI界面开发
+#### 17. 主UI界面开发
 
 **工作量**: 2.5天
 **依赖**: 无
@@ -396,7 +358,7 @@ res/layout/activity_main.xml (重构)
 
 ### P3 低优先级 (7天)
 
-#### 20. 性能优化 (GPU加速)
+#### 18. 性能优化 (GPU加速)
 
 **工作量**: 3天
 **功能描述**:
@@ -405,7 +367,7 @@ res/layout/activity_main.xml (重构)
 
 ---
 
-#### 21. 集成测试套件
+#### 19. 集成测试套件
 
 **工作量**: 2天
 **功能描述**:
@@ -414,7 +376,7 @@ res/layout/activity_main.xml (重构)
 
 ---
 
-#### 22. UI自动化测试
+#### 20. UI自动化测试
 
 **工作量**: 2天
 **功能描述**:
@@ -425,11 +387,9 @@ res/layout/activity_main.xml (重构)
 
 ## 📈 时间规划建议
 
-### 第一周 (P1高优先级,4天)
+### 第一周 (P1高优先级,2天)
 
-- 后视镜展开控制 (1天)
 - CAN信号同步 (1天)
-- 脱敏质量检测 (1天)
 - OTA互斥监控 (1天)
 
 ### 第二周 (P2中优先级,5天)
@@ -437,11 +397,11 @@ res/layout/activity_main.xml (重构)
 - 敏感区域屏蔽 (2天)
 - 远程视频查看 (3天)
 
-### 第三周 (P2中优先级收尾 + P0原计划,4天)
+### 第三周 (P2中优先级收尾,5天)
 
 - 互斥管理器 (1天)
-- 法律声明界面 (0.5天)
-- 风险事件统计界面 (0.5天)
+- 法律声明界面 (1天)
+- 风险事件统计界面 (1天)
 - 话术提示规范化 (0.5天)
 - TBOX网络唤醒 (0.5天)
 - UI状态优化 (1天)
@@ -471,7 +431,7 @@ res/layout/activity_main.xml (重构)
 - 集成测试套件 (2天)
 - UI自动化测试 (2天)
 
-**总计**: 约10周 (1人全职)
+**总计**: 约8周 (1人全职,已移除2个不需要的任务,节省2天)
 
 ---
 
@@ -479,7 +439,7 @@ res/layout/activity_main.xml (重构)
 
 | 里程碑 | 完成标准 | 预计时间 |
 |-------|---------|---------|
-| **M4: 功能补充需求收尾** | 完成9项功能缺口 | 第1-3周 |
+| **M4: 功能补充需求收尾** | 完成7项功能缺口 (已移除2项不需要的任务) | 第1-3周 |
 | **M5: HAL集成** | 高压/车身信号HAL集成完成 | 第4周 |
 | **M6: 算法集成** | 第三方算法SDK集成完成 | 第5-6周 |
 | **M7: 生产就绪** | 电源/车模式/主UI开发完成 | 第7-8周 |
