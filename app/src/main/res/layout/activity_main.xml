@@ -124,6 +124,48 @@
 
     </LinearLayout>
 
+    <!-- 哨兵模式控制 -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Sentry Mode Control"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_start_local"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="16dp"
+        android:text="Start Sentry (Local)"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_start_remote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="16dp"
+        android:text="Start Sentry (Remote)"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_stop_local"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="16dp"
+        android:text="Stop Sentry (Local)"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_stop_remote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="16dp"
+        android:text="Stop Sentry (Remote)"
+        android:layout_marginBottom="8dp" />
+
     <!-- 水印测试区域 -->
     <TextView
         android:layout_width="match_parent"
@@ -147,6 +189,7 @@
             android:layout_height="match_parent" />
 
     </FrameLayout>
+
 
     <!-- 水印位置选择 -->
     <TextView
@@ -195,47 +238,7 @@
 
     </RadioGroup>
 
-    <!-- 哨兵模式控制 -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Sentry Mode Control"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp" />
 
-    <Button
-        android:id="@+id/btn_start_local"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:padding="16dp"
-        android:text="Start Sentry (Local)"
-        android:layout_marginBottom="8dp" />
-
-    <Button
-        android:id="@+id/btn_start_remote"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:padding="16dp"
-        android:text="Start Sentry (Remote)"
-        android:layout_marginBottom="8dp" />
-
-    <Button
-        android:id="@+id/btn_stop_local"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:padding="16dp"
-        android:text="Stop Sentry (Local)"
-        android:layout_marginBottom="8dp" />
-
-    <Button
-        android:id="@+id/btn_stop_remote"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:padding="16dp"
-        android:text="Stop Sentry (Remote)"
-        android:layout_marginBottom="8dp" />
 
 </LinearLayout>
 
