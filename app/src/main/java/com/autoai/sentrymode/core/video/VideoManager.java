@@ -9,6 +9,7 @@ import com.autoai.sentrymode.core.vehicle.VinUnavailableException;
 import com.autoai.sentrymode.core.video.spec.VideoSpecValidator;
 import com.autoai.sentrymode.core.video.spec.ValidationResult;
 import com.autoai.sentrymode.core.video.watermark.WatermarkConfig;
+import com.autoai.sentrymode.core.video.watermark.WatermarkRenderer;
 import com.autoai.sentrymode.utils.Logger;
 
 /**
@@ -44,6 +45,7 @@ public class VideoManager {
     private volatile boolean isWriting = false;
     private volatile boolean isInitialized = false;
     private WatermarkConfig watermarkConfig;
+    private WatermarkRenderer watermarkRenderer;
 
     /**
      * 视频回调接口
@@ -113,7 +115,7 @@ public class VideoManager {
         try {
             // Step 1: 获取VIN码 (强制要求,合规性检查)
             String vin = vinProvider.getVinCode();
-            Logger.i(TAG, "VIN码获取成功,长度: " + vin.length());
+            Logger.i(TAG, "VIN码获取成功: " + vin +  ", 长度: " + vin.length());
 
             // Step 2: 配置水印
             watermarkConfig = new WatermarkConfig.Builder()
@@ -126,8 +128,15 @@ public class VideoManager {
 
             Logger.i(TAG, "水印配置成功: " + watermarkConfig);
 
-            // Step 3: TODO 初始化水印渲染器 (当WatermarkRenderer实现后集成)
-            // watermarkRenderer.setConfig(watermarkConfig);
+            // Step 3: 初始化水印渲染器
+            // 使用标准视频分辨率 (与VideoEncoder保持一致)
+            final int VIDEO_WIDTH = 1920;
+            final int VIDEO_HEIGHT = 1080;
+            watermarkRenderer = new WatermarkRenderer(watermarkConfig, VIDEO_WIDTH, VIDEO_HEIGHT);
+            Logger.i(TAG, "WatermarkRenderer created successfully (" + VIDEO_WIDTH + "x" + VIDEO_HEIGHT + ")");
+
+            // TODO: 在录制开始时调用 watermarkRenderer.initialize() (需要OpenGL线程)
+            // TODO: 将 watermarkRenderer 集成到视频编码流程
 
             isInitialized = true;
             Logger.i(TAG, "VideoManager initialization completed");
@@ -300,6 +309,14 @@ public class VideoManager {
             stopRecording();
             cameraController.release();
             recordController.release();
+
+            // 释放水印渲染器
+            if (watermarkRenderer != null) {
+                // TODO: 在OpenGL线程中调用 watermarkRenderer.release()
+                // 当前暂时不调用,避免非OpenGL线程错误
+                watermarkRenderer = null;
+                Logger.i(TAG, "WatermarkRenderer released");
+            }
         });
     }
 
@@ -337,6 +354,15 @@ public class VideoManager {
      */
     public String getStorageStats() {
         return recordController.getStorageStats();
+    }
+
+    /**
+     * 获取水印渲染器 (供测试使用)
+     *
+     * @return 水印渲染器实例,如果未初始化则返回 null
+     */
+    public WatermarkRenderer getWatermarkRenderer() {
+        return watermarkRenderer;
     }
 
     // ========== 内部方法 ==========
