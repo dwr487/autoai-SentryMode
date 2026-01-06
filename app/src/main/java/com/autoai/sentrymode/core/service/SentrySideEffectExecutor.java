@@ -8,6 +8,8 @@ import com.autoai.sentrymode.core.alarm.AlarmStatistics;
 import com.autoai.sentrymode.core.carsignal.CarSignalManager;
 import com.autoai.sentrymode.core.config.Config;
 import com.autoai.sentrymode.core.light.LightController;
+import com.autoai.sentrymode.core.network.CloudAdapter;
+import com.autoai.sentrymode.core.network.EventReporter;
 import com.autoai.sentrymode.core.power.PowerManager;
 import com.autoai.sentrymode.core.statemachine.*;
 import com.autoai.sentrymode.core.statemachine.events.*;
@@ -37,6 +39,7 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
     private final PowerManager powerManager;
     private final LightController lightController;
     private final AlarmCounterManager alarmCounter;
+    private final EventReporter eventReporter;
     private VideoManager videoManager;
     private VinProvider vinProvider;
     private PreArmedConditionMonitor preArmedMonitor;
@@ -59,6 +62,10 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
 
         // 初始化 AlarmCounterManager
         this.alarmCounter = new AlarmCounterManager(context);
+
+        // 初始化 CloudAdapter 和 EventReporter
+        CloudAdapter.init(context);
+        this.eventReporter = new EventReporter(CloudAdapter.getInstance());
 
         // VideoManager 需要在 VinProvider 可用后初始化
         // (VinProvider 依赖 Car 实例,需要等待 Car Service 连接)
@@ -494,29 +501,40 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
             case NEW_ALARM:
                 // 新报警: 触发灯光 + 开始新视频
                 lightController.triggerWarning(riskLevel);
-                // TODO: 开始新视频录制
+                // TODO: 开始新视频录制 (VideoManager.eventStart)
+
+                // 上报风险事件
+                if (eventReporter != null) {
+                    eventReporter.reportRiskDetected(event, alarmLevel.getLevel(), null);
+                }
                 break;
 
             case UPGRADE_AND_COUNT:
                 // 升级报警: 触发灯光 (从Lv1升级到Lv2)
                 lightController.triggerWarning(riskLevel);
                 // TODO: 标记视频等级升级
+
+                // 上报报警升级事件
+                if (eventReporter != null) {
+                    eventReporter.reportAlarmUpgraded(event.getEventId(), null);
+                }
                 break;
 
             case EXTEND_VIDEO:
                 // 延长视频: 不触发新灯光,仅延长当前视频
                 // TODO: 延长当前视频片段
                 Logger.d(TAG, "Extend current video segment");
+                // 不需要上报 (内部行为)
                 break;
 
             case IGNORE:
                 // 忽略: 不做任何操作
                 Logger.d(TAG, "Ignore alarm (debounced)");
+                // 不需要上报 (防抖忽略)
                 break;
         }
 
         // TODO: 标记视频片段
-        // TODO: 上报云端
         // TODO: 更新UI统计数据
 
         Logger.i(TAG, "Risk event handled: action=" + action +
@@ -543,6 +561,22 @@ public class SentrySideEffectExecutor extends SideEffectExecutor {
      */
     public AlarmStatistics getAlarmStatistics() {
         return alarmCounter.getStatistics();
+    }
+
+    /**
+     * 获取事件上报器 (供SentryService使用)
+     */
+    public EventReporter getEventReporter() {
+        return eventReporter;
+    }
+
+    /**
+     * 更新当前SOC (供CarSignalManager调用)
+     */
+    public void updateSoc(int soc) {
+        if (eventReporter != null) {
+            eventReporter.updateCurrentSoc(soc);
+        }
     }
 }
 

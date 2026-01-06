@@ -290,9 +290,15 @@ public class SentryService extends Service implements SentryStateMachine.StateCh
     public void onStateChanged(SentryState from, SentryState to, SentryEvent triggerEvent) {
         Logger.i(TAG, "State changed: " + from + " → " + to);
 
-        // TODO: 更新 UI 状态
-        // TODO: 上报云端
-        // TODO: 更新 AIDL 回调
+        // 1. 上报云端 (状态变化事件)
+        if (sideEffectExecutor != null && sideEffectExecutor.getEventReporter() != null) {
+            sideEffectExecutor.getEventReporter().reportStateChange(from, to, triggerEvent);
+            // 同时更新EventReporter的当前状态
+            sideEffectExecutor.getEventReporter().updateCurrentState(to);
+        }
+
+        // TODO: 更新 UI 状态 (通过LiveData/Broadcast)
+        // TODO: 更新 AIDL 回调 (给第三方应用)
 
         // 注意: 哨兵模式是常驻进程,不应该因为状态变为 INACTIVE 而停止服务
         // INACTIVE 只是表示"未激活",服务继续运行,随时准备响应新的事件

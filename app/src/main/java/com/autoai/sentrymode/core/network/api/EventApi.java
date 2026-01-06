@@ -73,8 +73,21 @@ public class EventApi {
      */
     private EventReport.Response parseResponse(JSONObject json) throws Exception {
         EventReport.Response response = new EventReport.Response();
-        // 使用反射或手动解析 JSON
-        // 这里简化处理,实际需要完整解析
+
+        // 标准响应格式: {"code": 200, "data": "...", "msg": "success", "desc": "..."}
+        if (json.has("code")) {
+            response.setCode(json.getInt("code"));
+        }
+        if (json.has("data")) {
+            response.setData(json.getString("data"));
+        }
+        if (json.has("msg")) {
+            response.setMsg(json.getString("msg"));
+        }
+        if (json.has("desc")) {
+            response.setDesc(json.getString("desc"));
+        }
+
         return response;
     }
 }
